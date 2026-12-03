@@ -14,10 +14,10 @@ Quick Notes, Quick Timer, autonomous movement, saved position, and richer animat
 ## Build
 The project uses Android Gradle Plugin 8.7.3, Kotlin 2.0.21, and Java 17. Build with `gradle assembleDebug`.
 
-GitHub Actions builds a debug APK on pushes and pull requests to `main` and `test`.
+GitHub Actions builds a debug APK on pushes and pull requests to `main` and `test`. The APK is uploaded as the `pocket-bot-debug` workflow artifact. For a stable installable version, use the artifact from a successful run on `main`.
 
 ## Branches
-- `main`: stable versions.
+- `main`: stable versions; only merge tested changes here.
 - `test`: active development.
 
 Every source and build-configuration file starts with a short comment describing its purpose and responsibility.
