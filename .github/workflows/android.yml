@@ -1,12 +1,14 @@
-# Purpose: Builds the Pocket Bot debug APK in GitHub Actions.
-# Responsibility: Checks that the Android project compiles on pushes and pull requests.
-name: Android build
+# Purpose: Builds Pocket Bot and publishes approved main-branch APKs.
+# Responsibility: Builds on main/test, stores test APKs as artifacts, and publishes main APKs as GitHub prereleases.
+name: Android build and publish
 on:
   push:
     branches: [main, test]
   pull_request:
     branches: [main, test]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,3 +32,11 @@ jobs:
           name: pocket-bot-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Publish main APK to GitHub Releases
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: main-build-${{ github.run_number }}
+          name: Pocket Bot main build #${{ github.run_number }}
+          prerelease: true
+          files: app/build/outputs/apk/debug/app-debug.apk
