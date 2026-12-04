@@ -32,6 +32,7 @@ class FloatingRobotService : Service() {
    private var initialWindowX = 0
    private var initialWindowY = 0
    private var isDragging = false
+   private var robotSizeDp = DEFAULT_ROBOT_SIZE_DP
 
    override fun onCreate() {
        super.onCreate()
@@ -41,15 +42,38 @@ class FloatingRobotService : Service() {
    }
 
    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-       if (robotView == null) showRobotOverlay()
+       if (intent?.action == ACTION_RESIZE_ROBOT) {
+           val requestedSize = intent.getIntExtra(EXTRA_ROBOT_SIZE_DP, DEFAULT_ROBOT_SIZE_DP)
+           resizeRobot(requestedSize)
+       } else {
+           robotSizeDp = getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
+               .getInt(PREFERENCE_ROBOT_SIZE_DP, DEFAULT_ROBOT_SIZE_DP)
+           if (robotView == null) showRobotOverlay()
+       }
        return START_STICKY
+   }
+
+   private fun resizeRobot(requestedSize: Int) {
+       robotSizeDp = requestedSize.coerceIn(MIN_ROBOT_SIZE_DP, MAX_ROBOT_SIZE_DP)
+       getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE).edit()
+           .putInt(PREFERENCE_ROBOT_SIZE_DP, robotSizeDp)
+           .apply()
+       val view = robotView ?: return
+       val params = overlayParams ?: return
+       params.width = dp(robotSizeDp)
+       params.height = dp(robotSizeDp + 3)
+       try {
+           windowManager.updateViewLayout(view, params)
+       } catch (_: IllegalArgumentException) {
+           // The overlay may be detaching while the size is changed.
+       }
    }
 
    private fun showRobotOverlay() {
        val view = RobotView(this)
        val params = WindowManager.LayoutParams(
-           dp(78),
-           dp(81),
+           dp(robotSizeDp),
+           dp(robotSizeDp + 3),
            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
            } else {
@@ -222,5 +246,12 @@ class FloatingRobotService : Service() {
        private const val CHANNEL_ID = "pocket_bot_service"
        private const val NOTIFICATION_ID = 1001
        private const val DOUBLE_TAP_TIMEOUT_MS = 280L
+       const val ACTION_RESIZE_ROBOT = "com.kingdynasty.pocketbot.RESIZE_ROBOT"
+       const val EXTRA_ROBOT_SIZE_DP = "robot_size_dp"
+       private const val DEFAULT_ROBOT_SIZE_DP = 88
+       private const val MIN_ROBOT_SIZE_DP = 60
+       private const val MAX_ROBOT_SIZE_DP = 120
+       private const val PREFERENCES_NAME = "pocket_bot_preferences"
+       private const val PREFERENCE_ROBOT_SIZE_DP = "robot_size_dp"
    }
 }
