@@ -149,8 +149,18 @@ class FloatingRobotService : Service() {
    }
 
    private fun openCompanionInterface() {
+       // Reuse the existing workspace. A double-tap starts a fresh chat only
+       // when that workspace is already visible; it never launches a duplicate screen.
+       val workspaceIsAlreadyOpen = CompanionActivity.isWorkspaceVisible
        val intent = Intent(this, CompanionActivity::class.java).apply {
-           addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+           addFlags(
+               Intent.FLAG_ACTIVITY_NEW_TASK or
+                   Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                   Intent.FLAG_ACTIVITY_SINGLE_TOP
+           )
+           if (workspaceIsAlreadyOpen) {
+               putExtra(CompanionActivity.EXTRA_START_NEW_CHAT, true)
+           }
        }
        startActivity(intent)
    }
