@@ -3,10 +3,10 @@
 package com.kingdynasty.pocketbot
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -108,9 +108,8 @@ class CompanionActivity : Activity() {
        super.onPause()
    }
 
-   override fun onNewIntent(intent: android.content.Intent?) {
+   override fun onNewIntent(intent: Intent) {
        super.onNewIntent(intent)
-       if (intent == null) return
        setIntent(intent)
        if (intent.getBooleanExtra(EXTRA_START_NEW_CHAT, false)) {
            startNewChat()
