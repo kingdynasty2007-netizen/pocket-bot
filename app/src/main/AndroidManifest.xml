@@ -23,6 +23,9 @@
            android:name=".CompanionActivity"
            android:exported="false" />
        <activity android:name=".AiSettingsActivity" android:exported="false" />
+       <receiver
+           android:name=".ReminderReceiver"
+           android:exported="false" />
        <service
            android:name=".FloatingRobotService"
            android:exported="false"
