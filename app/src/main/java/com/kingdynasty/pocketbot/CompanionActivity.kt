@@ -358,7 +358,7 @@ class CompanionActivity : Activity() {
     private fun showTools() {
         body.addView(label("Tools", 21, true))
         body.addView(label("Choose what Pocket Bot can work with. Tools can also be requested directly in chat.", 13, false, Gravity.START, muted))
-        body.addView(actionCard("▣  Device information", "Battery and basic device details.", "→") { showPlaceholder("Device information", "Battery and device information will appear here after permissions are connected.") })
+        body.addView(actionCard("▣  Device information", "Current time, battery, charging and network status.", "→") { AlertDialog.Builder(this).setTitle("Device information").setMessage(DeviceContext.summary(this)).setPositiveButton("Close", null).show() })
         body.addView(actionCard("▤  Files & documents", "Browse, read, write, move and organise files.", "→") { render(SECTION_FILES) })
         body.addView(actionCard("◎  Internet & search", "Search the web and research information.", "→") { showPlaceholder("Internet & search", "Web search and browser tools will be configured here.") })
         body.addView(actionCard("⌘  Integrations", "Connect GitHub, databases and MCP tools.", "→") { showPlaceholder("Integrations", "Connected services and permissions will appear here.") })
@@ -420,12 +420,47 @@ class CompanionActivity : Activity() {
     }
 
     private fun showMemory() {
+        val store = LocalMemoryStore(this)
+        val memories = store.all()
         body.addView(label("Memory controls", 21, true))
-        body.addView(label("You stay in control of what Pocket Bot remembers.", 13, false, Gravity.START, muted))
-        body.addView(infoCard("Saved memories", "No memories have been added in this preview.", "✧"))
-        body.addView(actionCard("Review remembered preferences", "Inspect, edit or delete individual memories.", "→") { showPlaceholder("Remembered preferences", "Memory review will be connected later.") })
-        body.addView(actionCard("Project & environment facts", "Keep useful project context available across chats.", "→") { showPlaceholder("Project facts", "Project memory will be connected later.") })
-        body.addView(actionCard("Memory permissions", "Choose what can be saved automatically.", "→") { showPlaceholder("Memory permissions", "Memory permissions will be configured here.") })
+        body.addView(label("Memories are encrypted and stored on this phone. Only saved memories are added to future AI prompts.", 13, false, Gravity.START, muted))
+        body.addView(infoCard("Saved memories", "${memories.size} of 50 memory slots used.", "✧"))
+        body.addView(actionCard("＋  Add a memory", "Save a preference, fact or project detail for future chats.", "→") { addMemoryDialog() })
+        if (memories.isEmpty()) {
+            body.addView(infoCard("Nothing saved yet", "Add something you want Pocket Bot to remember across conversations.", "○"))
+        } else {
+            body.addView(sectionTitle("ON THIS DEVICE"))
+            memories.forEach { memory ->
+                body.addView(actionCard(memory, "Tap to remove this memory.", "×") {
+                    AlertDialog.Builder(this).setTitle("Delete memory?")
+                        .setMessage(memory).setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete") { _, _ -> store.remove(memory); render(SECTION_MEMORY) }.show()
+                })
+            }
+            body.addView(actionCard("Delete all memories", "Permanently clear all locally saved memories.", "×") {
+                AlertDialog.Builder(this).setTitle("Delete all memories?")
+                    .setMessage("This cannot be undone.").setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete all") { _, _ -> store.clear(); render(SECTION_MEMORY) }.show()
+            })
+        }
+    }
+
+    private fun addMemoryDialog() {
+        val input = EditText(this).apply {
+            hint = "Example: I prefer explanations in simple English."
+            setTextColor(ink)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        AlertDialog.Builder(this).setTitle("Add a memory")
+            .setMessage("Save only information you want Pocket Bot to use in future conversations.")
+            .setView(input).setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotBlank()) {
+                    LocalMemoryStore(this).add(value)
+                    render(SECTION_MEMORY)
+                }
+            }.show()
     }
 
     private fun buildBottomNav(selected: String): View {
@@ -464,6 +499,7 @@ class CompanionActivity : Activity() {
             setPadding(dp(16), dp(34), dp(16), dp(18))
             elevation = dp(16).toFloat()
         }
+        panel.addView(actionCard("×  Close menu", "Return to your workspace.", "×") { closeDrawer() })
         panel.addView(label("Pocket Bot", 22, true))
         panel.addView(label("Your AI companion", 12, false, Gravity.START, muted), matchBottom(dp(22)))
         panel.addView(actionCard("＋  New chat", "Start a fresh conversation.", "→") { closeDrawer(); startNewChat() })
@@ -604,10 +640,16 @@ class CompanionActivity : Activity() {
         drawer.visibility = View.GONE
     }
 
+    @Deprecated("Use the system back dispatcher")
+    override fun onBackPressed() {
+        if (drawerOpen) closeDrawer() else super.onBackPressed()
+    }
+
     private fun startNewChat() {
         activeCall?.cancel()
         activeCall = null
         conversationMessages.clear()
+        copyButtons.clear()
         conversationId = null
         messageCount = 0
         render(SECTION_HOME)
