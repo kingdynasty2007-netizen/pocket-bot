@@ -23,6 +23,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.util.UUID
 import okhttp3.Call
 
 class CompanionActivity : Activity() {
@@ -38,6 +39,7 @@ class CompanionActivity : Activity() {
     private val conversationMessages = mutableListOf<Pair<String, String>>()
     private val copyButtons = mutableMapOf<TextView, TextView>()
     private var conversationId: String? = null
+    private var localConversationKey: String? = null
     private var activeCall: Call? = null
     private var drawerOpen = false
     private var messageCount = 0
@@ -67,6 +69,8 @@ class CompanionActivity : Activity() {
         if (intent.getBooleanExtra(EXTRA_START_NEW_CHAT, false)) {
             startNewChat()
             intent.removeExtra(EXTRA_START_NEW_CHAT)
+        } else {
+            restoreLatestChat()
         }
     }
 
@@ -239,6 +243,8 @@ class CompanionActivity : Activity() {
         manager.hideSoftInputFromWindow(composer.windowToken, 0)
         composer.setText("")
         conversationMessages.add("user" to value)
+        if (localConversationKey == null) localConversationKey = "local-" + UUID.randomUUID().toString()
+        LocalChatStore(this).save(localConversationKey!!, conversationMessages)
         messageCount++
 
         if (conversationMessages.size == 1) body.removeAllViews()
@@ -259,6 +265,9 @@ class CompanionActivity : Activity() {
             onStart = { id ->
                 runOnUiThread {
                     conversationId = id
+                    localConversationKey?.takeIf { it.startsWith("local-") }?.let { LocalChatStore(this@CompanionActivity).delete(it) }
+                    localConversationKey = id
+                    LocalChatStore(this@CompanionActivity).save(id, conversationMessages)
                     status.text = "Pocket Bot is responding…"
                 }
             },
@@ -285,6 +294,7 @@ class CompanionActivity : Activity() {
                     activeCall = null
                     sendButton.text = "➤"
                     status.text = "Response complete."
+                    localConversationKey?.let { LocalChatStore(this@CompanionActivity).save(it, conversationMessages) }
                     if (responseText.isNotBlank()) copyButtons[assistantBubble]?.visibility = View.VISIBLE
                     chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 }
@@ -504,6 +514,13 @@ class CompanionActivity : Activity() {
         panel.addView(label("Your AI companion", 12, false, Gravity.START, muted), matchBottom(dp(22)))
         panel.addView(actionCard("＋  New chat", "Start a fresh conversation.", "→") { closeDrawer(); startNewChat() })
         panel.addView(actionCard("⌕  Search chats", "Find a previous conversation.", "→") { closeDrawer(); showPlaceholder("Search chats", "Conversation search will be connected when history storage is implemented.") })
+        panel.addView(sectionTitle("RECENT CHATS"))
+        LocalChatStore(this).all().take(6).forEach { chat ->
+            panel.addView(actionCard(chat.title.ifBlank { "Untitled chat" }, chat.messages.size.toString() + " messages", "›") {
+                closeDrawer()
+                loadChat(chat)
+            })
+        }
         panel.addView(sectionTitle("WORKSPACE"))
         panel.addView(drawerItem("⌂   Home", SECTION_HOME))
         panel.addView(drawerItem("◷   Activity", SECTION_ACTIVITY))
@@ -648,12 +665,37 @@ class CompanionActivity : Activity() {
     private fun startNewChat() {
         activeCall?.cancel()
         activeCall = null
+        localConversationKey?.let { LocalChatStore(this).save(it, conversationMessages) }
         conversationMessages.clear()
         copyButtons.clear()
         conversationId = null
+        localConversationKey = null
         messageCount = 0
         render(SECTION_HOME)
         status.text = "New chat · Previous conversations are not deleted"
+    }
+
+    private fun restoreLatestChat() {
+        val latest = LocalChatStore(this).all().firstOrNull() ?: return
+        loadChat(latest)
+    }
+
+    private fun loadChat(chat: LocalChatRecord) {
+        activeCall?.cancel()
+        activeCall = null
+        conversationMessages.clear()
+        conversationMessages.addAll(chat.messages)
+        conversationId = chat.id.takeUnless { it.startsWith("local-") }
+        localConversationKey = chat.id
+        copyButtons.clear()
+        render(SECTION_HOME)
+        body.removeAllViews()
+        chat.messages.forEach { (role, content) ->
+            val bubble = addChatBubble(if (role == "user") "You" else "Pocket Bot", content)
+            if (role == "assistant") copyButtons[bubble]?.visibility = View.VISIBLE
+        }
+        status.text = "Restored conversation · Saved on this device"
+        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun showPlaceholder(title: String, description: String) {
