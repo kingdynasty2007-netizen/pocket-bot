@@ -34,22 +34,26 @@ class CompanionActivity : Activity() {
     private var messageCount = 0
     private var currentSection = SECTION_HOME
 
-    // Monochrome palette: pure black canvas, charcoal surfaces, white text, neutral grey secondary text.
-    private val bg = Color.rgb(0, 0, 0)
-    private val panel = Color.rgb(23, 23, 23)
-    private val panelAlt = Color.rgb(32, 32, 32)
-    private val ink = Color.rgb(245, 245, 245)
-    private val muted = Color.rgb(160, 160, 160)
-    private val blue = Color.rgb(235, 235, 235)
-    private val violet = Color.rgb(245, 245, 245)
-    private val green = Color.rgb(190, 190, 190)
-    private val amber = Color.rgb(190, 190, 190)
+    // Light monochrome palette: white canvas, near-black text, and soft neutral surfaces.
+    private val bg = Color.WHITE
+    private val panel = Color.rgb(248, 248, 248)
+    private val panelAlt = Color.rgb(242, 242, 242)
+    private val ink = Color.rgb(20, 20, 20)
+    private val muted = Color.rgb(105, 105, 105)
+    private val blue = Color.rgb(20, 20, 20)
+    private val violet = Color.rgb(20, 20, 20)
+    private val green = Color.rgb(75, 75, 75)
+    private val amber = Color.rgb(75, 75, 75)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
-        if (android.os.Build.VERSION.SDK_INT >= 23) window.decorView.systemUiVisibility = 0
+        window.statusBarColor = Color.WHITE
+        window.navigationBarColor = Color.WHITE
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        } else if (android.os.Build.VERSION.SDK_INT >= 23) {
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        }
         render(SECTION_HOME)
         if (intent.getBooleanExtra(EXTRA_START_NEW_CHAT, false)) {
             startNewChat()
@@ -130,14 +134,22 @@ class CompanionActivity : Activity() {
     }
 
     private fun showHome() {
-        // Keep the conversation area compact; the floating mascot belongs outside this workspace only.
-        body.setPadding(dp(18), dp(18), dp(18), dp(12))
-        body.addView(label("What can I help with?", 25, true, Gravity.CENTER), matchBottom(dp(6)))
-        body.addView(label("Ask anything or choose a starting point.", 13, false, Gravity.CENTER, muted), matchBottom(dp(22)))
-        body.addView(promptCard("Explain a topic", "Explain a difficult topic in simple terms."))
-        body.addView(promptCard("Summarise a document", "Help me summarise a document."))
-        body.addView(promptCard("Organise my files", "Help me review and organise my files."))
-        body.addView(promptCard("Create a reminder", "Remind me to take a study break."))
+        // Use a compact two-column suggestion grid; the composer and bottom navigation stay pinned.
+        body.setPadding(dp(18), dp(22), dp(18), dp(16))
+        body.addView(label("What can I help with?", 25, true, Gravity.CENTER), matchBottom(dp(5)))
+        body.addView(label("Ask anything or choose a starting point.", 13, false, Gravity.CENTER, muted), matchBottom(dp(20)))
+
+        val firstRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        firstRow.addView(promptTile("Explain a topic", "Break down something difficult."), LinearLayout.LayoutParams(0, dp(126), 1f).apply { rightMargin = dp(6) })
+        firstRow.addView(promptTile("Summarise a document", "Get the important points."), LinearLayout.LayoutParams(0, dp(126), 1f).apply { leftMargin = dp(6) })
+        body.addView(firstRow, matchBottom(dp(12)))
+
+        val secondRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        secondRow.addView(promptTile("Organise my files", "Review and organise documents."), LinearLayout.LayoutParams(0, dp(126), 1f).apply { rightMargin = dp(6) })
+        secondRow.addView(promptTile("Create a reminder", "Remember something important."), LinearLayout.LayoutParams(0, dp(126), 1f).apply { leftMargin = dp(6) })
+        body.addView(secondRow, matchBottom(dp(22)))
+
+        body.addView(label("Recent activity", 13, true, Gravity.CENTER), matchBottom(dp(3)))
         body.addView(label("Your recent activity will appear here.", 12, false, Gravity.CENTER, muted))
     }
 
@@ -172,7 +184,7 @@ class CompanionActivity : Activity() {
             }
         }
         row.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(actionText("🎙", 18) {
+        row.addView(actionText("◉", 18) {
             Toast.makeText(this, "Voice input will be connected in a later milestone.", Toast.LENGTH_SHORT).show()
         }, LinearLayout.LayoutParams(dp(38), dp(44)))
         row.addView(actionText("➤", 21, violet) { sendMessage() }, LinearLayout.LayoutParams(dp(42), dp(44)))
@@ -296,7 +308,7 @@ class CompanionActivity : Activity() {
         navBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(0, 0, 0))
+            setBackgroundColor(Color.WHITE)
             setPadding(dp(4), dp(5), dp(4), dp(7))
         }
         val items = listOf(
@@ -324,7 +336,7 @@ class CompanionActivity : Activity() {
     private fun buildDrawer(): LinearLayout {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(12, 12, 12))
+            setBackgroundColor(Color.rgb(250, 250, 250))
             setPadding(dp(16), dp(34), dp(16), dp(18))
             elevation = dp(16).toFloat()
         }
@@ -347,12 +359,23 @@ class CompanionActivity : Activity() {
     private fun drawerItem(title: String, destination: String): View =
         actionCard(title, "", "›") { closeDrawer(); render(destination) }
 
-    private fun promptCard(title: String, prompt: String): View =
-        actionCard(title, prompt, "→") {
-            if (currentSection != SECTION_HOME) render(SECTION_HOME)
-            composer.setText(prompt)
-            composer.setSelection(composer.text.length)
+    private fun promptTile(title: String, description: String): View {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(panel, 18)
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                composer.setText(description)
+                composer.setSelection(composer.text.length)
+            }
         }
+        tile.addView(label(title, 14, true))
+        tile.addView(label(description, 11, false, Gravity.START, muted))
+        return tile
+    }
 
     private fun infoCard(title: String, description: String, icon: String): View {
         val card = card()
@@ -443,7 +466,7 @@ class CompanionActivity : Activity() {
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
-        setStroke(dp(1), Color.rgb(55, 55, 55))
+        setStroke(dp(1), Color.rgb(225, 225, 225))
     }
 
     private fun matchBottom(bottom: Int): LinearLayout.LayoutParams =
