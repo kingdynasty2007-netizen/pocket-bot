@@ -1,5 +1,5 @@
 // Purpose: Reads non-sensitive device context for Pocket Bot responses.
-// Responsibility: Supplies current time, battery, charging, and network state without broad permissions.
+// Responsibility: Supplies time, battery, charging and network details without allowing device-read failures to crash chat.
 package com.kingdynasty.pocketbot
 
 import android.content.Context
@@ -15,23 +15,36 @@ import java.util.Locale
 
 object DeviceContext {
     fun summary(context: Context): String {
-        val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-        val batteryLevel = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
-        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = connectivity.activeNetwork
-        val capabilities = network?.let(connectivity::getNetworkCapabilities)
-        val networkType = when {
-            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Wi-Fi"
-            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "mobile data"
-            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "Ethernet"
-            else -> "offline or unknown"
-        }
-        val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, h:mm a", Locale.getDefault()))
-        val batteryText = if (batteryLevel in 0..100) "$batteryLevel%" else "unavailable"
+        val now = runCatching {
+            LocalDateTime.now().format(
+                DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, h:mm a", Locale.getDefault())
+            )
+        }.getOrDefault("unavailable")
+
+        val battery = runCatching {
+            val manager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        }.getOrDefault(-1)
+
+        val charging = runCatching {
+            val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val state = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            state == BatteryManager.BATTERY_STATUS_CHARGING || state == BatteryManager.BATTERY_STATUS_FULL
+        }.getOrDefault(false)
+
+        val networkType = runCatching {
+            val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = manager.activeNetwork
+            val capabilities = network?.let(manager::getNetworkCapabilities)
+            when {
+                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Wi-Fi"
+                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "mobile data"
+                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "Ethernet"
+                else -> "offline or unknown"
+            }
+        }.getOrDefault("unavailable")
+
+        val batteryText = if (battery in 0..100) "$battery%" else "unavailable"
         return "Current device context (use only when relevant): local date and time: $now; battery: $batteryText; charging: ${if (charging) "yes" else "no"}; network: $networkType; Android version: ${Build.VERSION.RELEASE}."
     }
 }
