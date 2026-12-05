@@ -58,7 +58,7 @@ class AiApiClient {
         val call = client.newCall(request)
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, error: IOException) {
-                if (!call.isCanceled) onError(error.message ?: "Could not reach the backend.")
+                if (!call.isCanceled()) onError(error.message ?: "Could not reach the backend.")
             }
 
             override fun onResponse(call: Call, response: Response) {
@@ -75,7 +75,7 @@ class AiApiClient {
                         return
                     }
                     try {
-                        while (!source.exhausted() && !call.isCanceled) {
+                        while (!source.exhausted() && !call.isCanceled()) {
                             val line = source.readUtf8Line() ?: continue
                             if (!line.startsWith("data:")) continue
                             val event = try {
@@ -96,7 +96,7 @@ class AiApiClient {
                             }
                         }
                     } catch (error: Exception) {
-                        if (!call.isCanceled) onError(error.message ?: "The response stream was interrupted.")
+                        if (!call.isCanceled()) onError(error.message ?: "The response stream was interrupted.")
                     }
                 }
             }
