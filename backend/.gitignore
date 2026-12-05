@@ -1,0 +1,8 @@
+# Purpose: Prevents local backend secrets and generated files from entering Git.
+# Responsibility: Keeps credentials, databases, virtual environments and caches out of commits.
+.env
+*.db
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
