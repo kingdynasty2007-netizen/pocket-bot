@@ -828,8 +828,10 @@ class CompanionActivity : Activity() {
 
     override fun onStop() {
         isWorkspaceVisible = false
-        // Restore the floating companion only after the workspace is no longer visible.
-        startService(Intent(this, FloatingRobotService::class.java).setAction(FloatingRobotService.ACTION_SHOW_OVERLAY))
+        // AI settings is a child screen of the workspace; never show the overlay above it.
+        if (!AiSettingsActivity.isSettingsVisible) {
+            startService(Intent(this, FloatingRobotService::class.java).setAction(FloatingRobotService.ACTION_SHOW_OVERLAY))
+        }
         super.onStop()
     }
 
