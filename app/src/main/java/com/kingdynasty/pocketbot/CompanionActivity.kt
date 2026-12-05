@@ -167,7 +167,7 @@ class CompanionActivity : Activity() {
         composer = EditText(this).apply {
             hint = "Message Pocket Bot…"
             setHintTextColor(muted)
-            setTextColor(text)
+            setTextColor(ink)
             textSize = 14f
             background = null
             minLines = 1
@@ -431,7 +431,7 @@ class CompanionActivity : Activity() {
             layoutParams = matchBottom(dp(12))
         }
 
-    private fun actionText(value: String, size: Int, tint: Int = text, action: () -> Unit): TextView =
+    private fun actionText(value: String, size: Int, tint: Int = ink, action: () -> Unit): TextView =
         TextView(this).apply {
             text = value
             textSize = size.toFloat()
