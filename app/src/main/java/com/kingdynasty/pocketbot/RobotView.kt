@@ -1,5 +1,5 @@
-// Purpose: Renders Pocket Bot's floating companion with a shaded, dimensional character style.
-// Responsibility: Draws the robot face and runs a lightweight blink animation without a 3D engine.
+// Purpose: Draws Pocket Bot's Friendly Tech mascot as a floating Android overlay.
+// Responsibility: Renders the blue scarf, expressive face, soft lighting, and lightweight hover animation.
 package com.kingdynasty.pocketbot
 
 import android.content.Context
@@ -10,150 +10,206 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
+import kotlin.math.sin
 
 class RobotView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val blinkHandler = Handler(Looper.getMainLooper())
+    private val animationHandler = Handler(Looper.getMainLooper())
     private var eyesClosed = false
+    private var startedAt = 0L
 
-    private val blinkRunnable = object : Runnable {
+    private val animationTick = object : Runnable {
+        override fun run() {
+            invalidate()
+            animationHandler.postDelayed(this, FRAME_DELAY_MS)
+        }
+    }
+
+    private val blink = object : Runnable {
         override fun run() {
             eyesClosed = true
             invalidate()
-            blinkHandler.postDelayed({
+            animationHandler.postDelayed({
                 eyesClosed = false
                 invalidate()
-                blinkHandler.postDelayed(this, BLINK_INTERVAL_MS)
+                animationHandler.postDelayed(this, BLINK_INTERVAL_MS)
             }, BLINK_DURATION_MS)
         }
     }
 
     init {
-        contentDescription = "Pocket Bot floating 3D-style companion"
-        // Soft shadow rendering is used for the character's depth and highlights.
+        contentDescription = "Pocket Bot floating companion wearing a blue scarf"
         setLayerType(LAYER_TYPE_SOFTWARE, null)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        blinkHandler.removeCallbacks(blinkRunnable)
-        blinkHandler.postDelayed(blinkRunnable, BLINK_INTERVAL_MS)
+        startedAt = SystemClock.uptimeMillis()
+        animationHandler.removeCallbacks(animationTick)
+        animationHandler.removeCallbacks(blink)
+        animationHandler.post(animationTick)
+        animationHandler.postDelayed(blink, BLINK_INTERVAL_MS)
     }
 
     override fun onDetachedFromWindow() {
-        blinkHandler.removeCallbacksAndMessages(null)
+        animationHandler.removeCallbacksAndMessages(null)
         eyesClosed = false
         super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val scale = minOf(width / (100f * density), height / (104f * density))
+        val scale = minOf(width / (112f * density), height / (116f * density))
         if (scale <= 0f) return
 
+        val elapsed = (SystemClock.uptimeMillis() - startedAt) / 1000f
+        val hover = sin(elapsed * 2.1f) * 3.2f
+
         canvas.save()
-        canvas.translate((width - 100f * density * scale) / 2f, (height - 104f * density * scale) / 2f)
+        canvas.translate(
+            (width - 112f * density * scale) / 2f,
+            (height - 116f * density * scale) / 2f + hover * density * scale
+        )
         canvas.scale(density * scale, density * scale)
 
-        // Soft blue aura behind the companion.
+        // Diffused blue aura keeps the character visible against varied app backgrounds.
         paint.shader = RadialGradient(
-            50f, 54f, 49f,
-            intArrayOf(0x553F72FF, 0x223F72FF, 0x003F72FF),
+            56f, 54f, 55f,
+            intArrayOf(0x554C8DFF, 0x223C6DFF, 0x003C6DFF),
             floatArrayOf(0f, 0.62f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(50f, 54f, 49f, paint)
+        canvas.drawCircle(56f, 55f, 55f, paint)
         paint.shader = null
 
-        // Antenna stem and glowing tip.
-        paint.color = 0xFF253E91.toInt()
-        paint.strokeWidth = 4f
-        paint.strokeCap = Paint.Cap.ROUND
-        canvas.drawLine(50f, 23f, 50f, 12f, paint)
+        // Soft hover shadow; the mascot has no wheels or rolling base.
         paint.shader = RadialGradient(
-            47f, 8f, 8f,
-            intArrayOf(0xFFFFFFFF.toInt(), 0xFF91B4FF.toInt(), 0xFF536DFE.toInt()),
-            null, Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(50f, 8f, 6f, paint)
-        paint.shader = null
-
-        // Side ear pieces give the head a more sculpted silhouette.
-        paint.color = 0xFF263E91.toInt()
-        canvas.drawRoundRect(RectF(7f, 42f, 20f, 61f), 6f, 6f, paint)
-        canvas.drawRoundRect(RectF(80f, 42f, 93f, 61f), 6f, 6f, paint)
-
-        // Soft cast shadow under the head.
-        paint.color = 0x66000000
-        paint.setShadowLayer(7f, 0f, 5f, 0x66000000)
-        canvas.drawOval(RectF(20f, 83f, 80f, 96f), paint)
-        paint.clearShadowLayer()
-
-        // Main shell: radial shading creates a rounded, dimensional surface.
-        paint.shader = RadialGradient(
-            33f, 31f, 83f,
-            intArrayOf(0xFFB8D0FF.toInt(), 0xFF668CFF.toInt(), 0xFF344DAF.toInt()),
-            floatArrayOf(0f, 0.52f, 1f),
+            56f, 104f, 31f,
+            intArrayOf(0x66527CFF, 0x223C5DCE, 0x003C5DCE),
+            null,
             Shader.TileMode.CLAMP
         )
-        canvas.drawRoundRect(RectF(14f, 20f, 86f, 82f), 23f, 23f, paint)
+        canvas.drawOval(RectF(25f, 97f, 87f, 111f), paint)
         paint.shader = null
 
-        // Glossy highlight along the upper-left edge.
-        paint.color = 0x66FFFFFF
-        paint.strokeWidth = 2f
+        // Antenna and luminous tip.
+        paint.color = 0xFF3556B5.toInt()
+        paint.strokeWidth = 3.2f
+        paint.strokeCap = Paint.Cap.ROUND
+        canvas.drawLine(56f, 17f, 56f, 8f, paint)
+        paint.shader = RadialGradient(
+            54f, 6f, 7f,
+            intArrayOf(0xFFFFFFFF.toInt(), 0xFF9EDBFF.toInt(), 0xFF438CFF.toInt()),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(56f, 6f, 5.2f, paint)
+        paint.shader = null
+
+        // Side ear modules.
+        paint.shader = RadialGradient(
+            18f, 48f, 17f,
+            intArrayOf(0xFFBDEBFF.toInt(), 0xFF3D76E8.toInt(), 0xFF173B91.toInt()),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(RectF(4f, 36f, 23f, 65f), 9f, 9f, paint)
+        canvas.drawRoundRect(RectF(89f, 36f, 108f, 65f), 9f, 9f, paint)
+        paint.shader = null
+        paint.color = 0xFF62D9FF.toInt()
+        canvas.drawRoundRect(RectF(8f, 43f, 12f, 58f), 2f, 2f, paint)
+        canvas.drawRoundRect(RectF(100f, 43f, 104f, 58f), 2f, 2f, paint)
+
+        // Rounded head shell with cool highlights.
+        paint.shader = RadialGradient(
+            35f, 25f, 91f,
+            intArrayOf(0xFFFFFFFF.toInt(), 0xFFC9E5FF.toInt(), 0xFF7198F4.toInt(), 0xFF344FAD.toInt()),
+            floatArrayOf(0f, 0.25f, 0.7f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(RectF(14f, 15f, 98f, 82f), 27f, 27f, paint)
+        paint.shader = null
+        paint.color = 0x77FFFFFF
         paint.style = Paint.Style.STROKE
-        canvas.drawArc(RectF(19f, 24f, 81f, 78f), 195f, 145f, false, paint)
+        paint.strokeWidth = 2f
+        canvas.drawArc(RectF(20f, 19f, 92f, 77f), 198f, 135f, false, paint)
         paint.style = Paint.Style.FILL
 
-        // Dark inset face plate.
+        // Deep glossy face plate.
         paint.shader = RadialGradient(
-            50f, 42f, 54f,
-            intArrayOf(0xFF24314E.toInt(), 0xFF111827.toInt()),
-            null, Shader.TileMode.CLAMP
+            56f, 42f, 57f,
+            intArrayOf(0xFF26385D.toInt(), 0xFF101A32.toInt()),
+            null,
+            Shader.TileMode.CLAMP
         )
-        canvas.drawRoundRect(RectF(23f, 35f, 77f, 69f), 14f, 14f, paint)
+        canvas.drawRoundRect(RectF(24f, 29f, 88f, 69f), 18f, 18f, paint)
         paint.shader = null
 
-        // Eyes and a small expressive smile.
-        paint.color = 0xFFB9E7FF.toInt()
+        // Floating body, tucked under the scarf.
+        paint.shader = RadialGradient(
+            43f, 78f, 40f,
+            intArrayOf(0xFFE5F5FF.toInt(), 0xFF8EB9FF.toInt(), 0xFF4769C9.toInt()),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(RectF(35f, 73f, 77f, 103f), 15f, 15f, paint)
+        paint.shader = null
+
+        // Small arms make the character feel animated without adding wheels or feet.
+        paint.color = 0xFF9EC7FF.toInt()
+        canvas.drawRoundRect(RectF(24f, 78f, 37f, 94f), 6f, 6f, paint)
+        canvas.drawRoundRect(RectF(75f, 78f, 88f, 94f), 6f, 6f, paint)
+        paint.color = 0xFFFFFFFF.toInt()
+        canvas.drawCircle(30f, 91f, 3f, paint)
+        canvas.drawCircle(82f, 91f, 3f, paint)
+
+        // Signature blue scarf: collar plus a pair of soft tails flowing to the side.
+        paint.shader = RadialGradient(
+            53f, 76f, 39f,
+            intArrayOf(0xFF8FE8FF.toInt(), 0xFF249BFF.toInt(), 0xFF1755D7.toInt()),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(RectF(34f, 69f, 78f, 82f), 6f, 6f, paint)
+        canvas.drawRoundRect(RectF(65f, 76f, 78f, 98f), 5f, 5f, paint)
+        canvas.drawRoundRect(RectF(76f, 79f, 103f, 86f), 4f, 4f, paint)
+        paint.shader = null
+        paint.color = 0xFFB7F2FF.toInt()
+        canvas.drawLine(80f, 82f, 99f, 82f, paint)
+
+        // Chest emblem.
+        paint.color = 0xFF173F9F.toInt()
+        canvas.drawCircle(56f, 91f, 7f, paint)
+        paint.color = 0xFF78E7FF.toInt()
+        canvas.drawCircle(56f, 91f, 3.5f, paint)
+
+        // Bright cyan eyes and a small smile; blink animation is intentionally subtle.
+        paint.color = 0xFF8BEAFF.toInt()
         if (eyesClosed) {
-            paint.strokeWidth = 2.8f
+            paint.strokeWidth = 3f
             paint.strokeCap = Paint.Cap.ROUND
-            canvas.drawLine(34f, 50f, 43f, 50f, paint)
-            canvas.drawLine(57f, 50f, 66f, 50f, paint)
+            canvas.drawLine(39f, 49f, 48f, 49f, paint)
+            canvas.drawLine(64f, 49f, 73f, 49f, paint)
         } else {
-            paint.setShadowLayer(5f, 0f, 0f, 0xFF70D8FF.toInt())
-            canvas.drawOval(RectF(34f, 44f, 43f, 56f), paint)
-            canvas.drawOval(RectF(57f, 44f, 66f, 56f), paint)
+            paint.setShadowLayer(6f, 0f, 0f, 0xFF32CFFF.toInt())
+            canvas.drawOval(RectF(39f, 41f, 48f, 55f), paint)
+            canvas.drawOval(RectF(64f, 41f, 73f, 55f), paint)
             paint.clearShadowLayer()
         }
-
-        paint.color = 0xFF8ADFFF.toInt()
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 2.3f
-        canvas.drawArc(RectF(43f, 51f, 57f, 63f), 15f, 150f, false, paint)
+        paint.strokeWidth = 2.4f
+        canvas.drawArc(RectF(48f, 49f, 64f, 62f), 12f, 156f, false, paint)
         paint.style = Paint.Style.FILL
-
-        // Small lower body, tucked under the head.
-        paint.shader = RadialGradient(
-            50f, 79f, 22f,
-            intArrayOf(0xFF8FB0FF.toInt(), 0xFF3D5DC4.toInt()),
-            null, Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(RectF(34f, 77f, 66f, 91f), 8f, 8f, paint)
-        paint.shader = null
-        paint.color = 0xFFB8D0FF.toInt()
-        canvas.drawRoundRect(RectF(39f, 88f, 47f, 94f), 3f, 3f, paint)
-        canvas.drawRoundRect(RectF(53f, 88f, 61f, 94f), 3f, 3f, paint)
 
         canvas.restore()
     }
 
     private companion object {
-        const val BLINK_INTERVAL_MS = 4_000L
-        const val BLINK_DURATION_MS = 140L
+        const val FRAME_DELAY_MS = 48L
+        const val BLINK_INTERVAL_MS = 4_200L
+        const val BLINK_DURATION_MS = 150L
     }
 }
