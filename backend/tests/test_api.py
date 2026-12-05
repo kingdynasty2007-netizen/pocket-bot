@@ -1,9 +1,12 @@
 # Purpose: Verifies the API health check, access-token protection and provider catalogue.
 # Responsibility: Catches basic backend regressions without making paid AI requests.
 import os
+import sys
+from pathlib import Path
 
 os.environ.setdefault("POCKET_BOT_ACCESS_TOKEN", "test-access-token")
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_pocket_bot.db")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi.testclient import TestClient
 from app.main import app
