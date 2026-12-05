@@ -42,7 +42,11 @@ class FloatingRobotService : Service() {
    }
 
    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-       if (intent?.action == ACTION_RESIZE_ROBOT) {
+       if (intent?.action == ACTION_HIDE_OVERLAY) {
+           hideRobotOverlay()
+       } else if (intent?.action == ACTION_SHOW_OVERLAY) {
+           if (robotView == null) showRobotOverlay()
+       } else if (intent?.action == ACTION_RESIZE_ROBOT) {
            val requestedSize = intent.getIntExtra(EXTRA_ROBOT_SIZE_DP, DEFAULT_ROBOT_SIZE_DP)
            resizeRobot(requestedSize)
        } else {
@@ -51,6 +55,18 @@ class FloatingRobotService : Service() {
            if (robotView == null) showRobotOverlay()
        }
        return START_STICKY
+   }
+
+   private fun hideRobotOverlay() {
+       robotView?.let { view ->
+           try {
+               windowManager.removeView(view)
+           } catch (_: IllegalArgumentException) {
+               // The overlay may already have been detached by Android.
+           }
+       }
+       robotView = null
+       overlayParams = null
    }
 
    private fun resizeRobot(requestedSize: Int) {
@@ -228,15 +244,7 @@ class FloatingRobotService : Service() {
 
    override fun onDestroy() {
        cancelPendingTap()
-       robotView?.let { view ->
-           try {
-               windowManager.removeView(view)
-           } catch (_: IllegalArgumentException) {
-               // Android may already have detached the overlay.
-           }
-       }
-       robotView = null
-       overlayParams = null
+       hideRobotOverlay()
        super.onDestroy()
    }
 
@@ -247,6 +255,8 @@ class FloatingRobotService : Service() {
        private const val NOTIFICATION_ID = 1001
        private const val DOUBLE_TAP_TIMEOUT_MS = 280L
        const val ACTION_RESIZE_ROBOT = "com.kingdynasty.pocketbot.RESIZE_ROBOT"
+       const val ACTION_HIDE_OVERLAY = "com.kingdynasty.pocketbot.HIDE_OVERLAY"
+       const val ACTION_SHOW_OVERLAY = "com.kingdynasty.pocketbot.SHOW_OVERLAY"
        const val EXTRA_ROBOT_SIZE_DP = "robot_size_dp"
        private const val DEFAULT_ROBOT_SIZE_DP = 88
        private const val MIN_ROBOT_SIZE_DP = 60
