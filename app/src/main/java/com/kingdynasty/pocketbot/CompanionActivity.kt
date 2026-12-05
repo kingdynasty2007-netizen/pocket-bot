@@ -37,7 +37,7 @@ class CompanionActivity : Activity() {
     private val bg = Color.rgb(10, 13, 27)
     private val panel = Color.rgb(20, 25, 48)
     private val panelAlt = Color.rgb(27, 33, 62)
-    private val text = Color.rgb(241, 244, 255)
+    private val ink = Color.rgb(241, 244, 255)
     private val muted = Color.rgb(155, 166, 202)
     private val blue = Color.rgb(49, 174, 255)
     private val violet = Color.rgb(133, 83, 255)
@@ -103,7 +103,7 @@ class CompanionActivity : Activity() {
         val title = TextView(this).apply {
             text = if (section == SECTION_HOME) "Pocket Bot" else section
             textSize = 18f
-            setTextColor(text)
+            setTextColor(ink)
             typeface = Typeface.DEFAULT_BOLD
         }
         val subtitle = TextView(this).apply {
@@ -408,7 +408,7 @@ class CompanionActivity : Activity() {
         size: Int,
         bold: Boolean,
         gravity: Int = Gravity.START,
-        color: Int = text
+        color: Int = ink
     ): TextView = TextView(this).apply {
         text = value
         textSize = size.toFloat()
