@@ -28,7 +28,7 @@ def test_provider_catalogue_requires_authentication():
 def test_provider_catalogue_accepts_access_token():
     response = client.get(
         "/v1/providers",
-        headers={"Authorization": "Bearer test-access-token"},
+        headers={"Authorization": f"Bearer {os.environ['POCKET_BOT_ACCESS_TOKEN']}"},
     )
     assert response.status_code == 200
     ids = {item["id"] for item in response.json()["providers"]}
