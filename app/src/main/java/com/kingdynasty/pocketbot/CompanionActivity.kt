@@ -320,7 +320,7 @@ class CompanionActivity : Activity() {
         if (author == "Pocket Bot") {
             val copy = actionText("Copy response", 12, muted) {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Pocket Bot response", bubble.text.toString()))
+                clipboard.setPrimaryClip(ClipData.newPlainText("Pocket Bot response", bubble.text.toString().removePrefix("Pocket Bot\\n")))
                 Toast.makeText(this, "Response copied.", Toast.LENGTH_SHORT).show()
             }.apply {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
