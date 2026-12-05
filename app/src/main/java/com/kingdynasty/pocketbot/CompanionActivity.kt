@@ -134,23 +134,27 @@ class CompanionActivity : Activity() {
     }
 
     private fun showHome() {
-        // Use a compact two-column suggestion grid; the composer and bottom navigation stay pinned.
-        body.setPadding(dp(18), dp(22), dp(18), dp(16))
-        body.addView(label("What can I help with?", 25, true, Gravity.CENTER), matchBottom(dp(5)))
-        body.addView(label("Ask anything or choose a starting point.", 13, false, Gravity.CENTER, muted), matchBottom(dp(20)))
-
-        val firstRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        firstRow.addView(promptTile("Explain a topic", "Break down something difficult."), LinearLayout.LayoutParams(0, dp(126), 1f).apply { rightMargin = dp(6) })
-        firstRow.addView(promptTile("Summarise a document", "Get the important points."), LinearLayout.LayoutParams(0, dp(126), 1f).apply { leftMargin = dp(6) })
-        body.addView(firstRow, matchBottom(dp(12)))
-
-        val secondRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        secondRow.addView(promptTile("Organise my files", "Review and organise documents."), LinearLayout.LayoutParams(0, dp(126), 1f).apply { rightMargin = dp(6) })
-        secondRow.addView(promptTile("Create a reminder", "Remember something important."), LinearLayout.LayoutParams(0, dp(126), 1f).apply { leftMargin = dp(6) })
-        body.addView(secondRow, matchBottom(dp(22)))
-
-        body.addView(label("Recent activity", 13, true, Gravity.CENTER), matchBottom(dp(3)))
-        body.addView(label("Your recent activity will appear here.", 12, false, Gravity.CENTER, muted))
+        // Responsive equal-width suggestion grid with natural-height cards.
+        body.setPadding(dp(16), dp(18), dp(16), dp(20))
+        body.gravity = Gravity.TOP
+        body.addView(label("What can I help with?", 24, true, Gravity.CENTER), matchBottom(dp(4)))
+        body.addView(label("Ask anything or choose a starting point.", 13, false, Gravity.CENTER, muted), matchBottom(dp(18)))
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val suggestions = listOf(
+            listOf("Explain a topic" to "Break down something difficult.", "Summarise a document" to "Get the important points."),
+            listOf("Organise my files" to "Review and organise documents.", "Create a reminder" to "Remember something important.")
+        )
+        suggestions.forEachIndexed { rowIndex, cells ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
+            cells.forEachIndexed { cellIndex, item ->
+                val params = LinearLayout.LayoutParams(0, -2, 1f).apply { if (cellIndex == 0) rightMargin = dp(6) else leftMargin = dp(6) }
+                row.addView(promptTile(item.first, item.second), params)
+            }
+            grid.addView(row, LinearLayout.LayoutParams(-1, -2).apply { if (rowIndex == 0) bottomMargin = dp(12) })
+        }
+        body.addView(grid, matchBottom(dp(22)))
+        body.addView(label("Recent activity", 13, true, Gravity.START), matchBottom(dp(4)))
+        body.addView(label("Your recent activity will appear here.", 12, false, Gravity.START, muted))
     }
 
     private fun buildComposer(): View {
@@ -362,18 +366,16 @@ class CompanionActivity : Activity() {
     private fun promptTile(title: String, description: String): View {
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = rounded(panel, 18)
-            setPadding(dp(13), dp(12), dp(13), dp(12))
+            gravity = Gravity.TOP
+            minimumHeight = dp(112)
+            background = rounded(panel, 16)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             isClickable = true
             isFocusable = true
-            setOnClickListener {
-                composer.setText(description)
-                composer.setSelection(composer.text.length)
-            }
+            setOnClickListener { composer.setText(description); composer.setSelection(composer.text.length) }
         }
-        tile.addView(label(title, 14, true))
-        tile.addView(label(description, 11, false, Gravity.START, muted))
+        tile.addView(label(title, 14, true).apply { maxLines = 2 })
+        tile.addView(label(description, 12, false, Gravity.START, muted).apply { maxLines = 3; setPadding(dp(2), dp(6), dp(2), 0) })
         return tile
     }
 
