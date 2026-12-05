@@ -1,9 +1,10 @@
-// Purpose: Hosts Pocket Bot's ChatGPT-inspired conversation workspace.
-// Responsibility: Renders chat, navigation, message composition, and robot-size controls in one reusable Activity.
+// Purpose: Hosts Pocket Bot's complete native Android interface preview.
+// Responsibility: Renders chat, activity, library, tools, settings, task details, approvals, and navigation.
 package com.kingdynasty.pocketbot
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -12,12 +13,10 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.content.Context
-import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -25,310 +24,441 @@ import android.widget.Toast
 
 class CompanionActivity : Activity() {
     private lateinit var root: FrameLayout
-    private lateinit var content: LinearLayout
-    private lateinit var messageList: LinearLayout
-    private lateinit var input: EditText
+    private lateinit var page: LinearLayout
+    private lateinit var body: LinearLayout
     private lateinit var drawer: LinearLayout
-    private lateinit var statusLabel: TextView
+    private lateinit var navBar: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var composer: EditText
     private var drawerOpen = false
     private var messageCount = 0
+    private var currentSection = SECTION_HOME
 
-    private val backgroundColor = Color.rgb(33, 33, 33)
-    private val panelColor = Color.rgb(42, 42, 42)
-    private val textColor = Color.rgb(236, 236, 236)
-    private val mutedColor = Color.rgb(165, 165, 165)
-    private val accentColor = Color.rgb(125, 153, 255)
+    private val bg = Color.rgb(10, 13, 27)
+    private val panel = Color.rgb(20, 25, 48)
+    private val panelAlt = Color.rgb(27, 33, 62)
+    private val text = Color.rgb(241, 244, 255)
+    private val muted = Color.rgb(155, 166, 202)
+    private val blue = Color.rgb(49, 174, 255)
+    private val violet = Color.rgb(133, 83, 255)
+    private val green = Color.rgb(47, 210, 143)
+    private val amber = Color.rgb(255, 190, 76)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buildInterface()
+        render(SECTION_HOME)
         if (intent.getBooleanExtra(EXTRA_START_NEW_CHAT, false)) {
             startNewChat()
             intent.removeExtra(EXTRA_START_NEW_CHAT)
         }
     }
 
-    private fun buildInterface() {
-        root = FrameLayout(this).apply { setBackgroundColor(backgroundColor) }
-        content = LinearLayout(this).apply {
+    private fun render(section: String) {
+        currentSection = section
+        root = FrameLayout(this).apply { setBackgroundColor(bg) }
+        page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(backgroundColor)
+            setBackgroundColor(bg)
         }
+        page.addView(buildHeader(section))
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+        }
+        body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(24))
+        }
+        scroll.addView(body)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (section == SECTION_HOME) page.addView(buildComposer())
+        page.addView(buildBottomNav(section))
+        root.addView(page, FrameLayout.LayoutParams(-1, -1))
+        drawer = buildDrawer()
+        root.addView(drawer, FrameLayout.LayoutParams(dp(292), -1, Gravity.START))
+        drawer.visibility = View.GONE
+        setContentView(root)
+        when (section) {
+            SECTION_HOME -> showHome()
+            SECTION_ACTIVITY -> showActivity()
+            SECTION_LIBRARY -> showLibrary()
+            SECTION_TOOLS -> showTools()
+            SECTION_SETTINGS -> showSettings()
+            SECTION_TASK -> showTaskDetails()
+            SECTION_FILES -> showFiles()
+            SECTION_MODELS -> showModels()
+            SECTION_MEMORY -> showMemory()
+        }
+    }
 
+    private fun buildHeader(section: String): View {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        val menuButton = textButton("☰", 25).apply { setOnClickListener { toggleDrawer() } }
+        val menu = actionText("☰", 24) { toggleDrawer() }
+        header.addView(menu, LinearLayout.LayoutParams(dp(42), dp(46)))
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val title = TextView(this).apply {
-            text = "Pocket Bot"
+            text = if (section == SECTION_HOME) "Pocket Bot" else section
             textSize = 18f
-            setTextColor(textColor)
+            setTextColor(text)
             typeface = Typeface.DEFAULT_BOLD
+        }
+        val subtitle = TextView(this).apply {
+            text = "● Online  ·  Ready"
+            textSize = 10f
+            setTextColor(green)
+        }
+        heading.addView(title)
+        heading.addView(subtitle)
+        header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+        if (section == SECTION_HOME) {
+            header.addView(chip("GPT-4o  ⌄", violet) { showModelsScreen() })
+            header.addView(actionText("＋", 27) { startNewChat() }, LinearLayout.LayoutParams(dp(42), dp(46)))
+        } else {
+            header.addView(actionText("⌕", 25) {
+                Toast.makeText(this, "Search is part of the next interaction pass.", Toast.LENGTH_SHORT).show()
+            }, LinearLayout.LayoutParams(dp(42), dp(46)))
+        }
+        return header
+    }
+
+    private fun showHome() {
+        val hero = card()
+        hero.gravity = Gravity.CENTER
+        hero.setPadding(dp(18), dp(24), dp(18), dp(22))
+        val mascot = TextView(this).apply {
+            text = "🤖"
+            textSize = 58f
             gravity = Gravity.CENTER
         }
-        val newChatButton = textButton("＋", 27).apply { setOnClickListener { startNewChat() } }
-        header.addView(menuButton, LinearLayout.LayoutParams(dp(48), dp(48)))
-        header.addView(title, LinearLayout.LayoutParams(0, dp(48), 1f))
-        header.addView(newChatButton, LinearLayout.LayoutParams(dp(48), dp(48)))
-        content.addView(header)
+        hero.addView(mascot, LinearLayout.LayoutParams(-1, dp(92)))
+        hero.addView(label("Hello! I'm Pocket Bot", 22, true, Gravity.CENTER))
+        hero.addView(label("Your AI companion. What can I help you with?", 13, false, Gravity.CENTER, muted))
+        body.addView(hero, matchBottom(dp(14)))
+        body.addView(label("QUICK START", 11, true, Gravity.START, muted), matchBottom(dp(8)))
+        body.addView(promptCard("✦  Explain a topic", "Explain a difficult topic in simple terms."))
+        body.addView(promptCard("▣  Summarise a document", "Help me summarise a document."))
+        body.addView(promptCard("⌘  Organise my files", "Help me review and organise my files."))
+        body.addView(promptCard("◷  Create a reminder", "Remind me to take a study break."))
+        body.addView(label("RECENT ACTIVITY", 11, true, Gravity.START, muted), matchBottom(dp(8)))
+        body.addView(infoCard("No recent tasks yet", "Your agent activity will appear here when you start a task.", "◌"))
+        body.addView(label("Pocket Bot preview · AI provider connection comes next", 10, false, Gravity.CENTER, muted))
+    }
 
-        val divider = View(this).apply { setBackgroundColor(Color.rgb(62, 62, 62)) }
-        content.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
-
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-        }
-        messageList = LinearLayout(this).apply {
+    private fun buildComposer(): View {
+        val outer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.BOTTOM
-            setPadding(dp(18), dp(22), dp(18), dp(20))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        scroll.addView(messageList)
-        content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        val composerArea = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(10))
-        }
-        val composer = LinearLayout(this).apply {
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(panelColor, 26)
-            setPadding(dp(12), dp(6), dp(6), dp(6))
+            background = rounded(panelAlt, 28)
+            setPadding(dp(12), dp(4), dp(5), dp(4))
         }
-        input = EditText(this).apply {
-            hint = "Message Pocket Bot"
-            setHintTextColor(mutedColor)
-            setTextColor(textColor)
-            textSize = 15f
+        row.addView(actionText("＋", 23) {
+            AlertDialog.Builder(this).setTitle("Attach").setItems(arrayOf("File", "Image", "Document")) { _, which ->
+                Toast.makeText(this, arrayOf("File picker", "Image picker", "Document picker")[which] + " will be connected later.", Toast.LENGTH_SHORT).show()
+            }.show()
+        }, LinearLayout.LayoutParams(dp(34), dp(44)))
+        composer = EditText(this).apply {
+            hint = "Message Pocket Bot…"
+            setHintTextColor(muted)
+            setTextColor(text)
+            textSize = 14f
             background = null
             minLines = 1
-            maxLines = 5
-            setPadding(dp(4), dp(8), dp(4), dp(8))
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            maxLines = 4
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setPadding(dp(5), dp(8), dp(5), dp(8))
             setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
-                    sendMessage()
-                    true
-                } else false
+                if (actionId == EditorInfo.IME_ACTION_SEND) { sendMessage(); true } else false
             }
         }
-        val sendButton = TextView(this).apply {
-            text = "↑"
-            textSize = 25f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = rounded(accentColor, 22)
-            setOnClickListener { sendMessage() }
-        }
-        composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        composer.addView(sendButton, LinearLayout.LayoutParams(dp(42), dp(42)))
-        composerArea.addView(composer)
-        statusLabel = TextView(this).apply {
-            text = "Pocket Bot preview · AI connection comes next"
-            textSize = 10f
-            setTextColor(mutedColor)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(7), 0, 0)
-        }
-        composerArea.addView(statusLabel)
-        content.addView(composerArea)
-
-        root.addView(content, FrameLayout.LayoutParams(-1, -1))
-        buildDrawer()
-        root.addView(drawer, FrameLayout.LayoutParams(dp(276), -1, Gravity.START).apply {
-            // The drawer is an overlay and starts hidden.
-        })
-        drawer.visibility = View.GONE
-        setContentView(root)
-        showWelcome()
-    }
-
-    private fun buildDrawer() {
-        drawer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(24, 24, 24))
-            setPadding(dp(14), dp(28), dp(14), dp(16))
-            elevation = dp(12).toFloat()
-        }
-        val brand = TextView(this).apply {
-            text = "Pocket Bot"
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(textColor)
-            setPadding(dp(8), dp(8), dp(8), dp(24))
-        }
-        drawer.addView(brand)
-        drawer.addView(drawerItem("＋   New chat") { startNewChat(); closeDrawer() })
-        drawer.addView(drawerItem("⌕   Search chats") {
-            Toast.makeText(this, "Conversation search is coming later", Toast.LENGTH_SHORT).show()
-            closeDrawer()
-        })
-        val historyTitle = TextView(this).apply {
-            text = "YOUR CHATS"
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(mutedColor)
-            setPadding(dp(8), dp(24), dp(8), dp(10))
-        }
-        drawer.addView(historyTitle)
-        val emptyHistory = TextView(this).apply {
-            text = "Your recent conversations will appear here."
-            textSize = 13f
-            setTextColor(mutedColor)
-            setPadding(dp(8), dp(4), dp(8), dp(18))
-        }
-        drawer.addView(emptyHistory)
-        drawer.addView(drawerItem("▤   Notes") { showSection("Notes", "Your saved notes will appear here."); closeDrawer() })
-        drawer.addView(drawerItem("◇   Tools") { showSection("Tools", "Pocket Bot's approved tools will appear here."); closeDrawer() })
-        drawer.addView(drawerItem("⚙   Settings") { showSettings(); closeDrawer() })
-        val spacer = View(this)
-        drawer.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
-        drawer.addView(TextView(this).apply {
-            text = "Pocket Bot · V1 preview"
-            textSize = 11f
-            setTextColor(mutedColor)
-            setPadding(dp(8), dp(12), dp(8), dp(8))
-        })
-    }
-
-    private fun showWelcome() {
-        messageList.removeAllViews()
-        val spacer = View(this)
-        messageList.addView(spacer, LinearLayout.LayoutParams(1, dp(110)))
-        val greeting = TextView(this).apply {
-            text = "What can I help you with?"
-            textSize = 24f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(textColor)
-            gravity = Gravity.CENTER
-        }
-        messageList.addView(greeting, LinearLayout.LayoutParams(-1, -2))
-        val subtitle = TextView(this).apply {
-            text = "Ask a question or give me a task."
-            textSize = 14f
-            setTextColor(mutedColor)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(22))
-        }
-        messageList.addView(subtitle)
-        val suggestions = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        suggestions.addView(suggestion("Explain a difficult topic", "Explain how the nervous system works."))
-        suggestions.addView(suggestion("Organize my thoughts", "Help me turn these ideas into a plan."))
-        messageList.addView(suggestions)
-    }
-
-    private fun suggestion(label: String, prompt: String): View {
-        val item = TextView(this).apply {
-            text = "✧  $label"
-            textSize = 14f
-            setTextColor(textColor)
-            background = rounded(panelColor, 16)
-            setPadding(dp(14), dp(15), dp(14), dp(15))
-            setOnClickListener { input.setText(prompt); input.setSelection(input.text.length) }
-        }
-        return item.also {
-            val params = LinearLayout.LayoutParams(-1, -2)
-            params.bottomMargin = dp(9)
-            it.layoutParams = params
-        }
+        row.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(actionText("🎙", 18) {
+            Toast.makeText(this, "Voice input will be connected in a later milestone.", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(dp(38), dp(44)))
+        row.addView(actionText("➤", 21, violet) { sendMessage() }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        outer.addView(row)
+        status = label("Preview interface · No AI request is sent yet", 10, false, Gravity.CENTER, muted)
+        outer.addView(status)
+        return outer
     }
 
     private fun sendMessage() {
-        val message = input.text.toString().trim()
-        if (message.isEmpty()) return
-        if (messageCount == 0) messageList.removeAllViews()
-        addMessage(message, true)
-        input.text.clear()
+        val value = composer.text.toString().trim()
+        if (value.isEmpty()) return
+        val manager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        manager.hideSoftInputFromWindow(composer.windowToken, 0)
+        composer.setText("")
+        Toast.makeText(this, "Message UI is ready. AI connection is not enabled yet.", Toast.LENGTH_SHORT).show()
         messageCount++
-        addMessage(
-            "I'm ready to help. This screen is the interface preview; the real AI connection and task execution are the next milestone.",
-            false
-        )
+        status.text = "Preview message $messageCount · backend not connected"
     }
 
-    private fun addMessage(message: String, fromUser: Boolean) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = if (fromUser) Gravity.END else Gravity.START
-            setPadding(0, dp(7), 0, dp(7))
-        }
-        val bubble = TextView(this).apply {
-            text = message
-            textSize = 15f
-            setTextColor(textColor)
-            setLineSpacing(dp(3).toFloat(), 1f)
-            background = rounded(if (fromUser) Color.rgb(55, 65, 81) else panelColor, 18)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-        }
-        row.addView(bubble, LinearLayout.LayoutParams(
-            if (fromUser) dp(286) else -1, -2
-        ))
-        messageList.addView(row, LinearLayout.LayoutParams(-1, -2))
+    private fun showActivity() {
+        body.addView(label("Your work, in one place", 21, true))
+        body.addView(label("Track agent tasks and review important actions.", 13, false, Gravity.START, muted))
+        body.addView(chip("RUNNING  0     ·     AWAITING APPROVAL  0     ·     COMPLETED", blue) {})
+        body.addView(infoCard("No running tasks", "When Pocket Bot starts working, progress and steps will appear here.", "◷"))
+        body.addView(sectionTitle("Recent activity"))
+        body.addView(infoCard("Nothing here yet", "Completed and failed tasks will be saved in this timeline.", "✓"))
+        body.addView(sectionTitle("Task controls"))
+        body.addView(actionCard("View task details", "Inspect steps, tools, results and duration.", "→") { render(SECTION_TASK) })
+        body.addView(actionCard("Review pending approvals", "Sensitive actions wait for your permission.", "✓") { showApprovalDialog() })
     }
 
-    private fun startNewChat() {
-        messageCount = 0
-        showWelcome()
-        input.setText("")
-        statusLabel.text = "New chat · Previous conversations are not deleted"
+    private fun showLibrary() {
+        body.addView(label("Your knowledge hub", 21, true))
+        body.addView(label("Keep notes, memories, documents and project knowledge together.", 13, false, Gravity.START, muted))
+        body.addView(actionCard("＋  New note", "Create a note for ideas, study material or plans.", "→") {
+            AlertDialog.Builder(this).setTitle("New note").setMessage("Note editor will be connected in the next implementation pass.").setPositiveButton("OK", null).show()
+        })
+        body.addView(sectionTitle("YOUR LIBRARY"))
+        body.addView(actionCard("▤  Notes", "Create, edit, search and organise notes.", "→") { showPlaceholder("Notes", "Your notes will appear here.") })
+        body.addView(actionCard("✧  Memories", "Review what Pocket Bot is allowed to remember.", "→") { render(SECTION_MEMORY) })
+        body.addView(actionCard("▣  Knowledge & documents", "Saved documents and extracted information.", "→") { showPlaceholder("Knowledge", "Your saved documents will appear here.") })
+        body.addView(actionCard("◇  Projects", "Keep project context and environment facts together.", "→") { showPlaceholder("Projects", "Your saved projects will appear here.") })
+        body.addView(actionCard("◷  Saved chats", "Return to conversations you want to keep.", "→") { showPlaceholder("Saved chats", "Saved conversations will appear here.") })
     }
 
-    private fun showSection(title: String, description: String) {
-        messageList.removeAllViews()
-        val heading = TextView(this).apply {
-            text = title
-            textSize = 25f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(textColor)
-        }
-        val body = TextView(this).apply {
-            text = description
-            textSize = 14f
-            setTextColor(mutedColor)
-            setPadding(0, dp(12), 0, 0)
-        }
-        messageList.addView(heading)
-        messageList.addView(body)
+    private fun showTools() {
+        body.addView(label("Tools", 21, true))
+        body.addView(label("Choose what Pocket Bot can work with. Tools can also be requested directly in chat.", 13, false, Gravity.START, muted))
+        body.addView(actionCard("▣  Device information", "Battery and basic device details.", "→") { showPlaceholder("Device information", "Battery and device information will appear here after permissions are connected.") })
+        body.addView(actionCard("▤  Files & documents", "Browse, read, write, move and organise files.", "→") { render(SECTION_FILES) })
+        body.addView(actionCard("◎  Internet & search", "Search the web and research information.", "→") { showPlaceholder("Internet & search", "Web search and browser tools will be configured here.") })
+        body.addView(actionCard("⌘  Integrations", "Connect GitHub, databases and MCP tools.", "→") { showPlaceholder("Integrations", "Connected services and permissions will appear here.") })
+        body.addView(actionCard("◷  Automation", "One-time reminders, scheduled and recurring tasks.", "→") { showPlaceholder("Automation", "Your reminders and recurring tasks will appear here.") })
+        body.addView(actionCard("⌁  Code sandbox", "Run code in a controlled environment.", "→") { showPlaceholder("Code sandbox", "The execution environment will be connected later.") })
     }
 
     private fun showSettings() {
-        AlertDialog.Builder(this)
-            .setTitle("Robot size")
-            .setMessage("Choose how large the floating companion appears.")
-            .setItems(arrayOf("Small", "Medium", "Large")) { _, which ->
-                val size = when (which) { 0 -> 68; 1 -> 88; else -> 112 }
-                startService(Intent(this, FloatingRobotService::class.java).apply {
-                    action = FloatingRobotService.ACTION_RESIZE_ROBOT
-                    putExtra(FloatingRobotService.EXTRA_ROBOT_SIZE_DP, size)
-                })
-                Toast.makeText(this, "Robot size updated", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Close", null)
-            .show()
+        body.addView(label("Make Pocket Bot yours", 21, true))
+        body.addView(label("Configure the assistant, models, memory and app permissions.", 13, false, Gravity.START, muted))
+        body.addView(actionCard("◈  AI providers & models", "Choose provider, model and generation settings.", "→") { render(SECTION_MODELS) })
+        body.addView(actionCard("☺  Personality", "Set assistant tone and behaviour.", "→") { showPlaceholder("Personality", "Personas and assistant behaviour settings will appear here.") })
+        body.addView(actionCard("♫  Voice", "Speech output and voice input preferences.", "→") { showPlaceholder("Voice", "Voice settings will appear here.") })
+        body.addView(actionCard("✧  Memory", "Review, edit and control saved memories.", "→") { render(SECTION_MEMORY) })
+        body.addView(actionCard("♧  App permissions", "Manage access granted to Pocket Bot.", "→") { showPlaceholder("Permissions", "Android permissions and in-app approvals will be managed here.") })
+        body.addView(actionCard("◐  Appearance", "Theme, accent colour and companion appearance.", "→") { showAppearanceDialog() })
+        body.addView(actionCard("⌑  Privacy & security", "Data access, confirmations and secure settings.", "→") { showPlaceholder("Privacy & security", "Privacy controls will be added before backend integrations.") })
+        body.addView(actionCard("🤖  Floating companion", "Robot size and companion behaviour.", "→") { showRobotSizeDialog() })
     }
 
-    private fun drawerItem(label: String, action: () -> Unit): TextView =
+    private fun showTaskDetails() {
+        body.addView(label("Organise Downloads", 21, true))
+        body.addView(chip("PREVIEW TASK  ·  NOT RUNNING", amber) {})
+        body.addView(infoCard("Task progress", "This screen will show each step, tools used, files accessed and the final result.", "◷"))
+        body.addView(sectionTitle("STEPS"))
+        listStep("Scan selected files", false)
+        listStep("Identify duplicate files", false)
+        listStep("Show proposed organisation", false)
+        listStep("Wait for your approval", false)
+        body.addView(actionCard("Review proposed changes", "Inspect actions before anything is modified.", "→") { showApprovalDialog() })
+        body.addView(actionCard("Cancel task", "Stop an active operation.", "×") { Toast.makeText(this, "No task is running in this preview.", Toast.LENGTH_SHORT).show() })
+    }
+
+    private fun showFiles() {
+        body.addView(label("Files & documents", 21, true))
+        body.addView(label("A preview of the file workspace. Real file access will use Android's document picker and permissions.", 13, false, Gravity.START, muted))
+        body.addView(infoCard("Internal storage", "Browse folders and choose which files Pocket Bot can access.", "▤"))
+        listFile("Documents", "12 items")
+        listFile("Downloads", "8 items")
+        listFile("Pictures", "24 items")
+        listFile("Music", "0 items")
+        listFile("Pocket Bot", "Project workspace")
+        body.addView(actionCard("＋  Choose files", "Select files using Android's system picker.", "→") {
+            Toast.makeText(this, "Android file picker will be connected later.", Toast.LENGTH_SHORT).show()
+        })
+    }
+
+    private fun showModels() {
+        body.addView(label("AI providers & models", 21, true))
+        body.addView(label("Cloud providers only. Local GGUF models are not part of the selected scope.", 13, false, Gravity.START, muted))
+        listModel("OpenAI", "Connect API key to use supported models", "◉")
+        listModel("Google Gemini", "Connect API key to use Gemini models", "✦")
+        listModel("Anthropic", "Connect API key to use Claude models", "◈")
+        listModel("OpenAI-compatible", "Configure a compatible API endpoint", "⌘")
+        body.addView(infoCard("Model parameters", "Temperature, response length, streaming and generation speed will be configured here.", "⚙"))
+        body.addView(actionCard("Manage API keys", "Keys will be stored securely, never displayed as plain text.", "→") {
+            showPlaceholder("API keys", "Secure provider key management is not connected yet.")
+        })
+    }
+
+    private fun showMemory() {
+        body.addView(label("Memory controls", 21, true))
+        body.addView(label("You stay in control of what Pocket Bot remembers.", 13, false, Gravity.START, muted))
+        body.addView(infoCard("Saved memories", "No memories have been added in this preview.", "✧"))
+        body.addView(actionCard("Review remembered preferences", "Inspect, edit or delete individual memories.", "→") { showPlaceholder("Remembered preferences", "Memory review will be connected later.") })
+        body.addView(actionCard("Project & environment facts", "Keep useful project context available across chats.", "→") { showPlaceholder("Project facts", "Project memory will be connected later.") })
+        body.addView(actionCard("Memory permissions", "Choose what can be saved automatically.", "→") { showPlaceholder("Memory permissions", "Memory permissions will be configured here.") })
+    }
+
+    private fun buildBottomNav(selected: String): View {
+        navBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.rgb(13, 17, 35))
+            setPadding(dp(4), dp(5), dp(4), dp(7))
+        }
+        val items = listOf(
+            Triple("⌂", "Home", SECTION_HOME),
+            Triple("◷", "Activity", SECTION_ACTIVITY),
+            Triple("▤", "Library", SECTION_LIBRARY),
+            Triple("⌘", "Tools", SECTION_TOOLS),
+            Triple("⚙", "Settings", SECTION_SETTINGS)
+        )
+        items.forEach { item ->
+            val active = selected == item.third
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(0, dp(5), 0, dp(3))
+                setOnClickListener { render(item.third) }
+            }
+            cell.addView(label(item.first, 21, true, Gravity.CENTER, if (active) blue else muted))
+            cell.addView(label(item.second, 10, active, Gravity.CENTER, if (active) blue else muted))
+            navBar.addView(cell, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        return navBar
+    }
+
+    private fun buildDrawer(): LinearLayout {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(15, 19, 39))
+            setPadding(dp(16), dp(34), dp(16), dp(18))
+            elevation = dp(16).toFloat()
+        }
+        panel.addView(label("Pocket Bot", 22, true))
+        panel.addView(label("Your AI companion", 12, false, Gravity.START, muted), matchBottom(dp(22)))
+        panel.addView(actionCard("＋  New chat", "Start a fresh conversation.", "→") { closeDrawer(); startNewChat() })
+        panel.addView(actionCard("⌕  Search chats", "Find a previous conversation.", "→") { closeDrawer(); showPlaceholder("Search chats", "Conversation search will be connected when history storage is implemented.") })
+        panel.addView(sectionTitle("WORKSPACE"))
+        panel.addView(drawerItem("⌂   Home", SECTION_HOME))
+        panel.addView(drawerItem("◷   Activity", SECTION_ACTIVITY))
+        panel.addView(drawerItem("▤   Library", SECTION_LIBRARY))
+        panel.addView(drawerItem("⌘   Tools", SECTION_TOOLS))
+        panel.addView(drawerItem("⚙   Settings", SECTION_SETTINGS))
+        val spacer = View(this)
+        panel.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
+        panel.addView(label("Pocket Bot · UI preview", 10, false, Gravity.START, muted))
+        return panel
+    }
+
+    private fun drawerItem(title: String, destination: String): View =
+        actionCard(title, "", "›") { closeDrawer(); render(destination) }
+
+    private fun promptCard(title: String, prompt: String): View =
+        actionCard(title, prompt, "→") {
+            if (currentSection != SECTION_HOME) render(SECTION_HOME)
+            composer.setText(prompt)
+            composer.setSelection(composer.text.length)
+        }
+
+    private fun infoCard(title: String, description: String, icon: String): View {
+        val card = card()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(label(icon, 25, true, Gravity.CENTER, blue), LinearLayout.LayoutParams(dp(42), dp(48)))
+        val stack = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        stack.addView(label(title, 15, true))
+        stack.addView(label(description, 12, false, Gravity.START, muted))
+        row.addView(stack, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(row)
+        return card.also { it.layoutParams = matchBottom(dp(10)) }
+    }
+
+    private fun actionCard(title: String, description: String, trailing: String, action: () -> Unit): View {
+        val card = card()
+        card.orientation = LinearLayout.HORIZONTAL
+        card.gravity = Gravity.CENTER_VERTICAL
+        val stack = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        stack.addView(label(title, 14, true))
+        if (description.isNotEmpty()) stack.addView(label(description, 11, false, Gravity.START, muted))
+        card.addView(stack, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(label(trailing, 20, true, Gravity.CENTER, blue), LinearLayout.LayoutParams(dp(28), dp(36)))
+        card.setOnClickListener { action() }
+        return card.also { it.layoutParams = matchBottom(dp(9)) }
+    }
+
+    private fun listStep(title: String, done: Boolean) {
+        body.addView(infoCard(title, if (done) "Completed" else "Waiting", if (done) "✓" else "○"))
+    }
+
+    private fun listFile(title: String, detail: String) {
+        body.addView(actionCard("📁  $title", detail, "›") {
+            showPlaceholder(title, "Folder contents will appear after file access is connected.")
+        })
+    }
+
+    private fun listModel(title: String, description: String, icon: String) {
+        body.addView(infoCard(title, description, icon))
+    }
+
+    private fun sectionTitle(value: String): View =
+        label(value, 11, true, Gravity.START, muted).also { it.setPadding(0, dp(14), 0, dp(8)) }
+
+    private fun label(
+        value: String,
+        size: Int,
+        bold: Boolean,
+        gravity: Int = Gravity.START,
+        color: Int = text
+    ): TextView = TextView(this).apply {
+        text = value
+        textSize = size.toFloat()
+        setTextColor(color)
+        this.gravity = gravity
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+        setPadding(dp(2), dp(3), dp(2), dp(3))
+    }
+
+    private fun chip(value: String, tint: Int, action: () -> Unit): View =
         TextView(this).apply {
-            text = label
-            textSize = 15f
-            setTextColor(textColor)
-            setPadding(dp(10), dp(14), dp(10), dp(14))
-            background = rounded(Color.TRANSPARENT, 12)
+            text = value
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(tint)
+            gravity = Gravity.CENTER
+            background = rounded(panelAlt, 18)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setOnClickListener { action() }
+            layoutParams = matchBottom(dp(12))
+        }
+
+    private fun actionText(value: String, size: Int, tint: Int = text, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size.toFloat()
+            setTextColor(tint)
+            gravity = Gravity.CENTER
             setOnClickListener { action() }
         }
 
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(panel, 20)
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        elevation = dp(2).toFloat()
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+        setStroke(dp(1), Color.rgb(42, 55, 95))
+    }
+
+    private fun matchBottom(bottom: Int): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = bottom }
+
     private fun toggleDrawer() {
-        if (drawerOpen) closeDrawer() else {
-            drawerOpen = true
-            drawer.visibility = View.VISIBLE
-        }
+        drawerOpen = !drawerOpen
+        drawer.visibility = if (drawerOpen) View.VISIBLE else View.GONE
     }
 
     private fun closeDrawer() {
@@ -336,16 +466,55 @@ class CompanionActivity : Activity() {
         drawer.visibility = View.GONE
     }
 
-    private fun textButton(label: String, size: Int) = TextView(this).apply {
-        text = label
-        textSize = size.toFloat()
-        setTextColor(textColor)
-        gravity = Gravity.CENTER
+    private fun startNewChat() {
+        messageCount = 0
+        render(SECTION_HOME)
+        status.text = "New chat · Previous conversations are not deleted"
     }
 
-    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
+    private fun showPlaceholder(title: String, description: String) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(description)
+            .setPositiveButton("Got it", null)
+            .show()
+    }
+
+    private fun showApprovalDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Approval required")
+            .setMessage("Pocket Bot wants to modify files. You will see the exact proposed changes before anything is applied.")
+            .setNegativeButton("Reject", null)
+            .setPositiveButton("Review", null)
+            .show()
+    }
+
+    private fun showAppearanceDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Appearance")
+            .setItems(arrayOf("Dark navy · Blue and violet", "System default", "Light theme")) { _, choice ->
+                Toast.makeText(this, "Appearance option selected: ${choice + 1}", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun showRobotSizeDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Floating companion size")
+            .setItems(arrayOf("Small", "Medium", "Large")) { _, which ->
+                val size = when (which) { 0 -> 68; 1 -> 88; else -> 112 }
+                startService(Intent(this, FloatingRobotService::class.java).apply {
+                    action = FloatingRobotService.ACTION_RESIZE_ROBOT
+                    putExtra(FloatingRobotService.EXTRA_ROBOT_SIZE_DP, size)
+                })
+            }.show()
+    }
+
+    private fun showModelsScreen() {
+        AlertDialog.Builder(this)
+            .setTitle("Choose model")
+            .setItems(arrayOf("OpenAI", "Google Gemini", "Anthropic", "OpenAI-compatible")) { _, _ ->
+                render(SECTION_MODELS)
+            }.show()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -373,5 +542,14 @@ class CompanionActivity : Activity() {
         const val EXTRA_START_NEW_CHAT = "com.kingdynasty.pocketbot.START_NEW_CHAT"
         @Volatile var isWorkspaceVisible: Boolean = false
             private set
+        private const val SECTION_HOME = "Home"
+        private const val SECTION_ACTIVITY = "Activity"
+        private const val SECTION_LIBRARY = "Library"
+        private const val SECTION_TOOLS = "Tools"
+        private const val SECTION_SETTINGS = "Settings"
+        private const val SECTION_TASK = "Task details"
+        private const val SECTION_FILES = "Files & documents"
+        private const val SECTION_MODELS = "AI providers & models"
+        private const val SECTION_MEMORY = "Memory"
     }
 }
