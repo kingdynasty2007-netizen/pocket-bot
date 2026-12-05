@@ -21,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import okhttp3.Call
 
 class CompanionActivity : Activity() {
     private lateinit var root: FrameLayout
@@ -30,6 +31,11 @@ class CompanionActivity : Activity() {
     private lateinit var navBar: LinearLayout
     private lateinit var status: TextView
     private lateinit var composer: EditText
+    private lateinit var sendButton: TextView
+    private lateinit var chatScroll: ScrollView
+    private val conversationMessages = mutableListOf<Pair<String, String>>()
+    private var conversationId: String? = null
+    private var activeCall: Call? = null
     private var drawerOpen = false
     private var messageCount = 0
     private var currentSection = SECTION_HOME
@@ -69,7 +75,7 @@ class CompanionActivity : Activity() {
             setBackgroundColor(bg)
         }
         page.addView(buildHeader(section))
-        val scroll = ScrollView(this).apply {
+        chatScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
         }
@@ -77,8 +83,8 @@ class CompanionActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(14), dp(18), dp(24))
         }
-        scroll.addView(body)
-        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        chatScroll.addView(body)
+        page.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         if (section == SECTION_HOME) page.addView(buildComposer())
         page.addView(buildBottomNav(section))
         root.addView(page, FrameLayout.LayoutParams(-1, -1))
@@ -191,22 +197,114 @@ class CompanionActivity : Activity() {
         row.addView(actionText("◉", 18) {
             Toast.makeText(this, "Voice input will be connected in a later milestone.", Toast.LENGTH_SHORT).show()
         }, LinearLayout.LayoutParams(dp(38), dp(44)))
-        row.addView(actionText("➤", 21, violet) { sendMessage() }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        sendButton = actionText("➤", 21, violet) { sendMessage() }
+        row.addView(sendButton, LinearLayout.LayoutParams(dp(42), dp(44)))
         outer.addView(row)
-        status = label("Preview interface · No AI request is sent yet", 10, false, Gravity.CENTER, muted)
+        status = label("Connect your backend in Settings → AI providers & models to start chatting.", 10, false, Gravity.CENTER, muted)
         outer.addView(status)
         return outer
     }
 
     private fun sendMessage() {
+        if (activeCall != null) {
+            activeCall?.cancel()
+            activeCall = null
+            status.text = "Generation stopped."
+            sendButton.text = "➤"
+            sendButton.isEnabled = true
+            return
+        }
         val value = composer.text.toString().trim()
         if (value.isEmpty()) return
+
+        val settings = AiSettingsStore(this).read()
+        if (settings.baseUrl.isBlank() || settings.accessToken.isBlank() ||
+            (settings.credentialMode == "byok" && settings.byokKey.isBlank())) {
+            AlertDialog.Builder(this)
+                .setTitle("Connect Pocket Bot")
+                .setMessage("Configure your backend URL, access token and provider credentials before sending a message.")
+                .setNegativeButton("Not now", null)
+                .setPositiveButton("Configure") { _, _ ->
+                    startActivity(Intent(this, AiSettingsActivity::class.java))
+                }
+                .show()
+            return
+        }
+
         val manager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         manager.hideSoftInputFromWindow(composer.windowToken, 0)
         composer.setText("")
-        Toast.makeText(this, "Message UI is ready. AI connection is not enabled yet.", Toast.LENGTH_SHORT).show()
+        conversationMessages.add("user" to value)
         messageCount++
-        status.text = "Preview message $messageCount · backend not connected"
+
+        if (conversationMessages.size == 1) body.removeAllViews()
+        addChatBubble("You", value)
+        val assistantBubble = addChatBubble("Pocket Bot", "Thinking…")
+        conversationMessages.add("assistant" to "")
+        val assistantIndex = conversationMessages.lastIndex
+        val responseText = StringBuilder()
+        status.text = "Connecting to your AI provider…"
+        sendButton.text = "■"
+
+        val requestMessages = conversationMessages.dropLast(1).toList()
+        activeCall = AiApiClient().stream(
+            settings,
+            requestMessages,
+            conversationId,
+            onStart = { id ->
+                runOnUiThread {
+                    conversationId = id
+                    status.text = "Pocket Bot is responding…"
+                }
+            },
+            onDelta = { delta ->
+                runOnUiThread {
+                    responseText.append(delta)
+                    assistantBubble.text = responseText.toString()
+                    conversationMessages[assistantIndex] = "assistant" to responseText.toString()
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                }
+            },
+            onError = { message ->
+                runOnUiThread {
+                    assistantBubble.text = if (responseText.isEmpty()) "Error: " + message else responseText.toString()
+                    if (responseText.isEmpty()) conversationMessages.removeAt(assistantIndex)
+                    activeCall = null
+                    sendButton.text = "➤"
+                    status.text = message
+                }
+            },
+            onComplete = {
+                runOnUiThread {
+                    activeCall = null
+                    sendButton.text = "➤"
+                    status.text = "Response complete."
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                }
+            }
+        )
+        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun addChatBubble(author: String, message: String): TextView {
+        val bubble = TextView(this).apply {
+            text = if (message.isBlank()) author else author + "\n" + message
+            textSize = 14f
+            setTextColor(ink)
+            background = rounded(if (author == "You") panelAlt else panel, 16)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+        }
+        body.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(10)
+            if (author == "You") leftMargin = dp(28) else rightMargin = dp(28)
+        })
+        return bubble
+    }
+
+    override fun onDestroy() {
+        activeCall?.cancel()
+        activeCall = null
+        super.onDestroy()
     }
 
     private fun showActivity() {
@@ -485,6 +583,10 @@ class CompanionActivity : Activity() {
     }
 
     private fun startNewChat() {
+        activeCall?.cancel()
+        activeCall = null
+        conversationMessages.clear()
+        conversationId = null
         messageCount = 0
         render(SECTION_HOME)
         status.text = "New chat · Previous conversations are not deleted"
