@@ -2,6 +2,7 @@
 // Responsibility: Saves the backend URL, access token, provider, model and credential mode securely.
 package com.kingdynasty.pocketbot
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.ViewGroup
@@ -24,6 +25,9 @@ class AiSettingsActivity:Activity(){
   setContentView(ScrollView(this).apply{addView(root,ViewGroup.LayoutParams(-1,-2))})
  }
  private fun field(parent:LinearLayout,title:String,value:String,hintText:String="",secret:Boolean=false):EditText{parent.addView(TextView(this).apply{text=title;textSize=12f;setTextColor(0xff333333.toInt());setPadding(0,dp(12),0,dp(4))});return EditText(this).also{it.setSingleLine(true);it.textSize=14f;it.setText(value);it.hint=hintText;if(secret)it.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;parent.addView(it,LinearLayout.LayoutParams(-1,dp(48))) }}
+ override fun onResume(){super.onResume();isSettingsVisible=true;startService(Intent(this,FloatingRobotService::class.java).setAction(FloatingRobotService.ACTION_HIDE_OVERLAY))}
+ override fun onStop(){isSettingsVisible=false;super.onStop()}
  private fun toast(v:String)=Toast.makeText(this,v,Toast.LENGTH_SHORT).show()
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+ companion object{@Volatile var isSettingsVisible:Boolean=false;private set}
 }
