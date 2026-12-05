@@ -4,6 +4,8 @@ package com.kingdynasty.pocketbot
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -23,6 +25,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 import okhttp3.Call
 
@@ -370,9 +374,10 @@ class CompanionActivity : Activity() {
         body.addView(label("Choose what Pocket Bot can work with. Tools can also be requested directly in chat.", 13, false, Gravity.START, muted))
         body.addView(actionCard("▣  Device information", "Current time, battery, charging and network status.", "→") { AlertDialog.Builder(this).setTitle("Device information").setMessage(DeviceContext.summary(this)).setPositiveButton("Close", null).show() })
         body.addView(actionCard("▤  Files & documents", "Browse, read, write, move and organise files.", "→") { render(SECTION_FILES) })
+        body.addView(actionCard("◎  Network diagnostics", "Check whether this phone can reach your Pocket Bot backend.", "→") { runNetworkDiagnostics() })
         body.addView(actionCard("◎  Internet & search", "Search the web and research information.", "→") { showPlaceholder("Internet & search", "Web search and browser tools will be configured here.") })
         body.addView(actionCard("⌘  Integrations", "Connect GitHub, databases and MCP tools.", "→") { showPlaceholder("Integrations", "Connected services and permissions will appear here.") })
-        body.addView(actionCard("◷  Automation", "One-time reminders, scheduled and recurring tasks.", "→") { showPlaceholder("Automation", "Your reminders and recurring tasks will appear here.") })
+        body.addView(actionCard("◷  Create a reminder", "Schedule a local notification on this phone.", "→") { scheduleReminderDialog() })
         body.addView(actionCard("⌁  Code sandbox", "Run code in a controlled environment.", "→") { showPlaceholder("Code sandbox", "The execution environment will be connected later.") })
     }
 
@@ -696,6 +701,75 @@ class CompanionActivity : Activity() {
         }
         status.text = "Restored conversation · Saved on this device"
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun runNetworkDiagnostics() {
+        val settings = AiSettingsStore(this).read()
+        if (settings.baseUrl.isBlank()) {
+            showPlaceholder("Network diagnostics", "Add your backend URL in AI connection settings first.")
+            return
+        }
+        Toast.makeText(this, "Checking backend connection…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = try {
+                val connection = (URL(settings.baseUrl.trim().trimEnd('/') + "/health").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                }
+                val code = connection.responseCode
+                connection.disconnect()
+                if (code in 200..299) "Backend reachable (HTTP $code). Your phone can reach the Pocket Bot server."
+                else "Backend responded with HTTP $code. Check the server deployment."
+            } catch (error: Exception) {
+                "Could not reach the backend: ${error.localizedMessage ?: "network error"}. Check your internet connection and backend URL."
+            }
+            runOnUiThread {
+                AlertDialog.Builder(this).setTitle("Network diagnostics").setMessage(result)
+                    .setPositiveButton("OK", null).show()
+            }
+        }.start()
+    }
+
+    private fun scheduleReminderDialog() {
+        val titleInput = EditText(this).apply {
+            hint = "What should Pocket Bot remind you about?"
+            setTextColor(ink)
+        }
+        val minutesInput = EditText(this).apply {
+            hint = "Minutes from now (e.g. 30)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setTextColor(ink)
+        }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(titleInput, matchBottom(dp(8)))
+            addView(minutesInput, matchBottom(dp(4)))
+        }
+        AlertDialog.Builder(this).setTitle("Create reminder").setView(fields)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Schedule") { _, _ ->
+                val title = titleInput.text.toString().trim()
+                val minutes = minutesInput.text.toString().toLongOrNull()
+                if (title.isBlank() || minutes == null || minutes !in 1..10080) {
+                    Toast.makeText(this, "Enter a reminder and a time between 1 minute and 7 days.", Toast.LENGTH_LONG).show()
+                } else {
+                    val intent = Intent(this, ReminderReceiver::class.java).putExtra(ReminderReceiver.EXTRA_TITLE, title)
+                    val requestCode = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+                    val pending = PendingIntent.getBroadcast(
+                        this, requestCode, intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    val alarm = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                    alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + minutes * 60_000L, pending)
+                    if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4102)
+                    }
+                    Toast.makeText(this, "Reminder scheduled for $minutes minute(s) from now.", Toast.LENGTH_LONG).show()
+                }
+            }.show()
     }
 
     private fun showPlaceholder(title: String, description: String) {
