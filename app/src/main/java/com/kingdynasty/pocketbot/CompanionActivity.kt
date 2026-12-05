@@ -34,18 +34,22 @@ class CompanionActivity : Activity() {
     private var messageCount = 0
     private var currentSection = SECTION_HOME
 
-    private val bg = Color.rgb(10, 13, 27)
-    private val panel = Color.rgb(20, 25, 48)
-    private val panelAlt = Color.rgb(27, 33, 62)
-    private val ink = Color.rgb(241, 244, 255)
-    private val muted = Color.rgb(155, 166, 202)
-    private val blue = Color.rgb(49, 174, 255)
-    private val violet = Color.rgb(133, 83, 255)
-    private val green = Color.rgb(47, 210, 143)
-    private val amber = Color.rgb(255, 190, 76)
+    // Monochrome palette: pure black canvas, charcoal surfaces, white text, neutral grey secondary text.
+    private val bg = Color.rgb(0, 0, 0)
+    private val panel = Color.rgb(23, 23, 23)
+    private val panelAlt = Color.rgb(32, 32, 32)
+    private val ink = Color.rgb(245, 245, 245)
+    private val muted = Color.rgb(160, 160, 160)
+    private val blue = Color.rgb(235, 235, 235)
+    private val violet = Color.rgb(245, 245, 245)
+    private val green = Color.rgb(190, 190, 190)
+    private val amber = Color.rgb(190, 190, 190)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        if (android.os.Build.VERSION.SDK_INT >= 23) window.decorView.systemUiVisibility = 0
         render(SECTION_HOME)
         if (intent.getBooleanExtra(EXTRA_START_NEW_CHAT, false)) {
             startNewChat()
@@ -107,7 +111,7 @@ class CompanionActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
         }
         val subtitle = TextView(this).apply {
-            text = "● Online  ·  Ready"
+            text = "Ready"
             textSize = 10f
             setTextColor(green)
         }
@@ -126,26 +130,15 @@ class CompanionActivity : Activity() {
     }
 
     private fun showHome() {
-        val hero = card()
-        hero.gravity = Gravity.CENTER
-        hero.setPadding(dp(18), dp(24), dp(18), dp(22))
-        val mascot = TextView(this).apply {
-            text = "🤖"
-            textSize = 58f
-            gravity = Gravity.CENTER
-        }
-        hero.addView(mascot, LinearLayout.LayoutParams(-1, dp(92)))
-        hero.addView(label("Hello! I'm Pocket Bot", 22, true, Gravity.CENTER))
-        hero.addView(label("Your AI companion. What can I help you with?", 13, false, Gravity.CENTER, muted))
-        body.addView(hero, matchBottom(dp(14)))
-        body.addView(label("QUICK START", 11, true, Gravity.START, muted), matchBottom(dp(8)))
-        body.addView(promptCard("✦  Explain a topic", "Explain a difficult topic in simple terms."))
-        body.addView(promptCard("▣  Summarise a document", "Help me summarise a document."))
-        body.addView(promptCard("⌘  Organise my files", "Help me review and organise my files."))
-        body.addView(promptCard("◷  Create a reminder", "Remind me to take a study break."))
-        body.addView(label("RECENT ACTIVITY", 11, true, Gravity.START, muted), matchBottom(dp(8)))
-        body.addView(infoCard("No recent tasks yet", "Your agent activity will appear here when you start a task.", "◌"))
-        body.addView(label("Pocket Bot preview · AI provider connection comes next", 10, false, Gravity.CENTER, muted))
+        // Keep the conversation area compact; the floating mascot belongs outside this workspace only.
+        body.setPadding(dp(18), dp(18), dp(18), dp(12))
+        body.addView(label("What can I help with?", 25, true, Gravity.CENTER), matchBottom(dp(6)))
+        body.addView(label("Ask anything or choose a starting point.", 13, false, Gravity.CENTER, muted), matchBottom(dp(22)))
+        body.addView(promptCard("Explain a topic", "Explain a difficult topic in simple terms."))
+        body.addView(promptCard("Summarise a document", "Help me summarise a document."))
+        body.addView(promptCard("Organise my files", "Help me review and organise my files."))
+        body.addView(promptCard("Create a reminder", "Remind me to take a study break."))
+        body.addView(label("Your recent activity will appear here.", 12, false, Gravity.CENTER, muted))
     }
 
     private fun buildComposer(): View {
@@ -303,7 +296,7 @@ class CompanionActivity : Activity() {
         navBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(13, 17, 35))
+            setBackgroundColor(Color.rgb(0, 0, 0))
             setPadding(dp(4), dp(5), dp(4), dp(7))
         }
         val items = listOf(
@@ -331,7 +324,7 @@ class CompanionActivity : Activity() {
     private fun buildDrawer(): LinearLayout {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(15, 19, 39))
+            setBackgroundColor(Color.rgb(12, 12, 12))
             setPadding(dp(16), dp(34), dp(16), dp(18))
             elevation = dp(16).toFloat()
         }
@@ -450,7 +443,7 @@ class CompanionActivity : Activity() {
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
-        setStroke(dp(1), Color.rgb(42, 55, 95))
+        setStroke(dp(1), Color.rgb(55, 55, 55))
     }
 
     private fun matchBottom(bottom: Int): LinearLayout.LayoutParams =
@@ -492,7 +485,7 @@ class CompanionActivity : Activity() {
     private fun showAppearanceDialog() {
         AlertDialog.Builder(this)
             .setTitle("Appearance")
-            .setItems(arrayOf("Dark navy · Blue and violet", "System default", "Light theme")) { _, choice ->
+            .setItems(arrayOf("Dark · Black and white", "System default", "Light theme")) { _, choice ->
                 Toast.makeText(this, "Appearance option selected: ${choice + 1}", Toast.LENGTH_SHORT).show()
             }.show()
     }
@@ -522,11 +515,15 @@ class CompanionActivity : Activity() {
     override fun onResume() {
         super.onResume()
         isWorkspaceVisible = true
+        // Hide the overlay while the full workspace is visible.
+        startService(Intent(this, FloatingRobotService::class.java).setAction(FloatingRobotService.ACTION_HIDE_OVERLAY))
     }
 
-    override fun onPause() {
+    override fun onStop() {
         isWorkspaceVisible = false
-        super.onPause()
+        // Restore the floating companion only after the workspace is no longer visible.
+        startService(Intent(this, FloatingRobotService::class.java).setAction(FloatingRobotService.ACTION_SHOW_OVERLAY))
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
