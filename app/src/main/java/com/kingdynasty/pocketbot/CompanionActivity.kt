@@ -5,6 +5,8 @@ package com.kingdynasty.pocketbot
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -34,6 +36,7 @@ class CompanionActivity : Activity() {
     private lateinit var sendButton: TextView
     private lateinit var chatScroll: ScrollView
     private val conversationMessages = mutableListOf<Pair<String, String>>()
+    private val copyButtons = mutableMapOf<TextView, TextView>()
     private var conversationId: String? = null
     private var activeCall: Call? = null
     private var drawerOpen = false
@@ -129,7 +132,7 @@ class CompanionActivity : Activity() {
         heading.addView(subtitle)
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
         if (section == SECTION_HOME) {
-            header.addView(chip("GPT-4o  ⌄", violet) { showModelsScreen() })
+            header.addView(chip(AiSettingsStore(this).read().model.ifBlank { "Choose model" } + "  ⌄", violet) { showModelsScreen() })
             header.addView(actionText("＋", 27) { startNewChat() }, LinearLayout.LayoutParams(dp(42), dp(46)))
         } else {
             header.addView(actionText("⌕", 25) {
@@ -143,8 +146,9 @@ class CompanionActivity : Activity() {
         // Responsive equal-width suggestion grid with natural-height cards.
         body.setPadding(dp(16), dp(18), dp(16), dp(20))
         body.gravity = Gravity.TOP
-        body.addView(label("What can I help with?", 24, true, Gravity.CENTER), matchBottom(dp(4)))
-        body.addView(label("Ask anything or choose a starting point.", 13, false, Gravity.CENTER, muted), matchBottom(dp(18)))
+        body.addView(label("Good to see you.", 25, true, Gravity.START), matchBottom(dp(3)))
+        body.addView(label("What would you like to work on today?", 14, false, Gravity.START, muted), matchBottom(dp(18)))
+        body.addView(infoCard("Pocket Bot is connected", "Ask a question, explore an idea, or continue your work.", "✦"))
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val suggestions = listOf(
             listOf("Explain a topic" to "Break down something difficult.", "Summarise a document" to "Get the important points."),
@@ -246,7 +250,8 @@ class CompanionActivity : Activity() {
         status.text = "Connecting to your AI provider…"
         sendButton.text = "■"
 
-        val requestMessages = conversationMessages.dropLast(1).toList()
+        val memoryContext = LocalMemoryStore(this).all().map { "system" to "User-approved memory: $it" }
+        val requestMessages = listOf("system" to DeviceContext.summary(this)) + memoryContext + conversationMessages.dropLast(1).toList()
         activeCall = AiApiClient().stream(
             settings,
             requestMessages,
@@ -261,6 +266,7 @@ class CompanionActivity : Activity() {
                 runOnUiThread {
                     responseText.append(delta)
                     assistantBubble.text = responseText.toString()
+                    copyButtons[assistantBubble]?.visibility = View.VISIBLE
                     conversationMessages[assistantIndex] = "assistant" to responseText.toString()
                     chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 }
@@ -279,6 +285,7 @@ class CompanionActivity : Activity() {
                     activeCall = null
                     sendButton.text = "➤"
                     status.text = "Response complete."
+                    if (responseText.isNotBlank()) copyButtons[assistantBubble]?.visibility = View.VISIBLE
                     chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 }
             }
@@ -294,7 +301,22 @@ class CompanionActivity : Activity() {
             background = rounded(if (author == "You") panelAlt else panel, 16)
             setPadding(dp(14), dp(11), dp(14), dp(11))
         }
-        body.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
+        val wrapper = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wrapper.addView(bubble, LinearLayout.LayoutParams(-1, -2))
+        if (author == "Pocket Bot") {
+            val copy = actionText("Copy response", 12, muted) {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Pocket Bot response", bubble.text.toString()))
+                Toast.makeText(this, "Response copied.", Toast.LENGTH_SHORT).show()
+            }.apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                visibility = View.GONE
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+            }
+            wrapper.addView(copy, LinearLayout.LayoutParams(-1, -2))
+            copyButtons[bubble] = copy
+        }
+        body.addView(wrapper, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(10)
             if (author == "You") leftMargin = dp(28) else rightMargin = dp(28)
         })
