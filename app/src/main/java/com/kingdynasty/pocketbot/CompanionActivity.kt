@@ -294,8 +294,8 @@ class CompanionActivity : Activity() {
         listModel("Anthropic", "Connect API key to use Claude models", "◈")
         listModel("OpenAI-compatible", "Configure a compatible API endpoint", "⌘")
         body.addView(infoCard("Model parameters", "Temperature, response length, streaming and generation speed will be configured here.", "⚙"))
-        body.addView(actionCard("Manage API keys", "Keys will be stored securely, never displayed as plain text.", "→") {
-            showPlaceholder("API keys", "Secure provider key management is not connected yet.")
+        body.addView(actionCard("Configure AI connection", "Set backend URL, access token, provider, model and Managed/BYOK mode.", "→") {
+            startActivity(Intent(this, AiSettingsActivity::class.java))
         })
     }
 
